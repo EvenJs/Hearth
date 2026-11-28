@@ -19,6 +19,8 @@ Hearth 是一个家庭记账 web app，给我和老婆两个人用。核心流�
 | `docs/tasks/mN.md` | 做具体任务时，按任务编号读对应说明 |
 | `fixtures/README.md` → `fixtures/cases/*.md` | 写测试前。README 必读（格式、家庭配置、文件清单），用例只读用到的那个文件 |
 | `docs/design/README.md` | 做页面前，看页面清单和对应编号的设计图 |
+| `docs/backup.md` | 碰备份脚本或恢复流程前 |
+| `README.md` | 改了本地开发步骤、命令、环境变量后同步更新 |
 
 文档和代码冲突时，先停下来问我，不要自己选一个。
 
