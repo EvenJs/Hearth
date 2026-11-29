@@ -1,161 +1,153 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hearth
 
-## Getting Started
+一个家庭记账 web app，给两个人（一个家庭）一起用。
 
-First, run the development server:
+核心流程：导入银行 CSV 或 PDF 对账单 → 自动脱敏、清洗、去重、识别内部转账、分类、分归属人 → 看板和流水查询。现金和随手记的消费手动录入，小票可以拍照识别。
+
+目标是**快速能用、一个人维护、全部用免费服务**。
+
+## 功能
+
+- **导入**：ANZ、CBA 的 CSV；ANZ、ANZ Plus、CBA、BOQ、Westpac 的 PDF 对账单。原文件不保存，长数字（账号、卡号）入库前脱敏
+- **自动处理**：去重、内部转账配对、按规则分类、按"钱用在谁身上"分归属人
+- **手动录入**：现金、pending 交易，手机上也能快速记；小票拍照识别（可选，要配 LLM）
+- **看板和流水**：按周按月汇总、筛选、批量改分类、拆分
+- **预算和税**：预算、税前收入和税后估算、月均支出
+- **账户**：余额和用途、每月条件（bonus interest、月费）、目标和应急金
+- **多家庭**：邀请码注册，每个家庭的数据互相隔离
+
+需求细节见 [`docs/prd.md`](docs/prd.md)。
+
+## 技术栈
+
+Next.js 16（App Router）· TypeScript strict · Neon Postgres · Drizzle ORM · Better Auth · Tailwind + shadcn/ui · Recharts · Zod + react-hook-form · Papa Parse · unpdf · nodemailer · Vitest · pnpm · Vercel
+
+选型原因见 [`docs/tech-stack.md`](docs/tech-stack.md)。
+
+## 本地开发
+
+### 1. 准备
+
+- **Node 22**（版本见 `.nvmrc`）：`nvm use`
+- **pnpm 10**（版本见 `package.json` 的 `packageManager`）：`corepack enable`
+- **一个 Neon 账号**（免费版就行）。建一个项目，然后：
+  - 本地开发用一个 branch，比如 `dev`。**不要直接连 prod**
+  - 想跑集成测试的话，再建一个 `test` branch（测试会清空业务表，不能和 dev 是同一个库）
+
+### 2. 装依赖
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+git clone <repo-url> hearth
+cd hearth
+pnpm install
+```
+
+### 3. 配环境变量
+
+```bash
+cp .env.example .env.local
+```
+
+本地跑起来只需要这三个：
+
+| 变量                 | 填什么                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | dev branch 的连接串。Neon → Connect，**关掉 Connection pooling**（主机名不带 `-pooler`） |
+| `BETTER_AUTH_SECRET` | `openssl rand -base64 32` 生成                                                           |
+| `BETTER_AUTH_URL`    | `http://localhost:5000`                                                                  |
+
+其他都是可选的，不配时对应功能不可用，其余照常：
+
+| 变量                                                   | 用途                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------- |
+| `TEST_DATABASE_URL`                                    | 集成测试（`pnpm test:db`）用的 test branch。没设时整组跳过 |
+| `DEV_DATABASE_HOST`                                    | dev 的主机名，开发脚本用来确认没连错库                     |
+| `SMTP_USER`、`SMTP_PASS`                               | Gmail + 应用专用密码，发注册验证和重置密码邮件             |
+| `ADMIN_EMAILS`                                         | 站长邮箱，只有他们能发"新建家庭"的邀请码                   |
+| `RECEIPT_READER`、`LLM_*`、`RECEIPT_LLM_MONTHLY_LIMIT` | 小票识别，见 `docs/tech-stack.md` 第 11 节                 |
+
+`.env.local` 不进 git。每个变量的说明见 `.env.example` 和 `docs/tech-stack.md` 第 7 节。
+
+### 4. 建表和第一个用户
+
+```bash
+pnpm db:ping                  # 确认能连上数据库
+pnpm db:migrate               # 把 drizzle/ 里的迁移跑到 dev
+pnpm user:create --email you@example.com --name 你的名字 --password '至少 8 位'
+pnpm db:seed --email you@example.com --household "My Family"
+```
+
+- `user:create` 直接建好已验证的账号，本地不用配邮件也能登录
+- `db:seed` 给这个用户建家庭、归属人，以及预置分类和规则。可以重复跑，不会重复插
+- 第二个人**不要**再跑 `db:seed`（会给他单独建一个家庭）。登录后在设置里发 `join` 邀请码，让对方去 `/signup` 注册。注册要验证邮箱，所以要先配好 SMTP（规则见 R26）
+
+### 5. 启动
+
+```bash
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:5000](http://localhost:5000) with your browser to see the result.
+打开 <http://localhost:5000>（端口固定是 5000）。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+没有真实银行数据时，可以导入 `fixtures/` 里的假数据试一下，说明见 [`fixtures/README.md`](fixtures/README.md)。
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 常用命令
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-
-## 备份和恢复
-
-背景和原因见 `docs/tech-stack.md` 第 10 节。备份文件包含全部财务数据，不进 git、不放公开网盘。
-
-### 一次性准备
-
-**1. 装 pg_dump**，主版本不低于 Neon 上的 Postgres。在 Neon 的 SQL Editor 里跑 `SHOW server_version;` 看版本（现在是 18）：
-
-```bash
-brew install postgresql@18   # 18 换成上面查到的主版本
+```
+pnpm dev            本地开发（:5000）
+pnpm test           单元测试（不连数据库）
+pnpm test:db        集成测试（连 TEST_DATABASE_URL，会自动先迁移 test 库）
+pnpm lint           ESLint
+pnpm format         Prettier
+pnpm db:generate    改完 src/db/schema.ts 后生成迁移
+pnpm db:migrate     执行迁移（对 DATABASE_URL 指向的库）
+pnpm db:seed        种子数据
+pnpm db:ping        测试数据库连接
+pnpm user:create    直接建用户（邮件发不出去时的后门）
+pnpm db:backup      备份 prod，见 docs/backup.md
 ```
 
-不需要 `brew link`，`db:backup` 会自己找到 Homebrew 装的最新版本。但手动敲的 `psql` / `pg_restore` 不会，PATH 里默认的可能是旧版本（比如 14），读不了新版本做的备份。所以每个要手动跑它们的终端，先加一下 PATH：
+只跑一个文件：`pnpm test src/lib/import/anz-statement`。
 
-```bash
-export PATH="$(brew --prefix postgresql@18)/bin:$PATH"
-pg_restore --version   # 确认是 18.x
+## 目录
+
+```
+src/
+  app/          页面和路由
+  components/   UI 组件（shadcn/ui 在 components/ui）
+  db/           Drizzle schema 和连接
+  lib/          业务规则（纯函数，不碰数据库）：import/ 解析器、rules/ 清洗分类转账、tax/ 税
+  server/       数据访问层和 Server Actions，所有查询都带 household_id
+drizzle/        生成的迁移 SQL
+fixtures/       测试用的假数据
+tests/          测试 helper 和集成测试
+scripts/        seed、create-user、backup 等脚本
+docs/           需求、规则、任务、设计
 ```
 
-`brew --prefix` 没装也会返回路径，所以要用 `--version` 确认。
+## 开发约定
 
-Neon 升大版本后，`db:backup` 会报版本不够并提示装哪个，装上新版本即可。新版 pg_restore 能读旧版本的备份。
+几条最重要的，完整的见 [`CLAUDE.md`](CLAUDE.md)：
 
-**2. 在 Neon 建只读角色** `hearth_backup`。角色跟着 branch 走，prod 和 dev 各建一次。
+- 金额一律用整数分，不用浮点数
+- 不存完整账号卡号，不保存上传的原文件
+- 真实银行数据不进 git，测试只用 `fixtures/` 里的假数据
+- `src/lib/` 下的规则先写测试再写实现，期望值来自 `docs/business-rules.md`
+- 改表结构：改 `src/db/schema.ts` → `pnpm db:generate` → 看一遍生成的 SQL → 迁移 dev
 
-**不要在控制台 Roles 页面建**：控制台建的角色会自动加入 `neon_superuser`，能写所有表，GRANT 什么都没用。要用 SQL 建，这样角色归 `neondb_owner`，只有你给的权限。
+## 文档
 
-先在终端生成密码（hex 放进连接串不用转义）：
+| 文档                                               | 内容                                        |
+| -------------------------------------------------- | ------------------------------------------- |
+| [`docs/prd.md`](docs/prd.md)                       | 需求和功能列表                              |
+| [`docs/business-rules.md`](docs/business-rules.md) | 业务规则索引，具体规则在 `docs/rules/R*.md` |
+| [`docs/schema.md`](docs/schema.md)                 | 数据库表                                    |
+| [`docs/tech-stack.md`](docs/tech-stack.md)         | 选型、环境变量、部署、免费额度              |
+| [`docs/roadmap.md`](docs/roadmap.md)               | 里程碑                                      |
+| [`docs/tasks/`](docs/tasks/)                       | 每个里程碑的任务                            |
+| [`docs/design/`](docs/design/)                     | 页面清单和设计图                            |
+| [`docs/backup.md`](docs/backup.md)                 | prod 备份和恢复                             |
 
-```bash
-openssl rand -hex 24
-```
+## 部署
 
-在这个 branch 的 SQL Editor 里跑（先 `SELECT current_user;` 确认是 `neondb_owner`），`<密码>` 换成上面生成的：
-
-```sql
-CREATE ROLE hearth_backup WITH LOGIN PASSWORD '<密码>';
-GRANT CONNECT ON DATABASE neondb TO hearth_backup;
-GRANT USAGE ON SCHEMA public, drizzle TO hearth_backup;
-GRANT SELECT ON ALL TABLES IN SCHEMA public, drizzle TO hearth_backup;
-GRANT SELECT ON ALL SEQUENCES IN SCHEMA public, drizzle TO hearth_backup;
--- 以后迁移新建的表也自动给只读权限
-ALTER DEFAULT PRIVILEGES FOR ROLE neondb_owner IN SCHEMA public, drizzle GRANT SELECT ON TABLES TO hearth_backup;
-ALTER DEFAULT PRIVILEGES FOR ROLE neondb_owner IN SCHEMA public, drizzle GRANT SELECT ON SEQUENCES TO hearth_backup;
--- 再加一层保险：这个角色的事务默认只读
-ALTER ROLE hearth_backup SET default_transaction_read_only = on;
-```
-
-跑完在 SQL Editor 的历史里删掉这条（带密码）。确认它没有加入任何组，结果应该是空的：
-
-```sql
-SELECT r.rolname
-FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid
-WHERE m.member = 'hearth_backup'::regrole;
-```
-
-`db:backup` 每次都会再检查一遍，角色能写任何一张表就拒绝备份。
-
-**3. 把连接串放到仓库外**。SQL 建的角色在 Connect 里可能不显示，所以复制 `neondb_owner` 的连接串（**关掉 Connection pooling**，主机名不能带 `-pooler`），再把用户名和密码换掉：
-
-```bash
-mkdir -p ~/.config/hearth && chmod 700 ~/.config/hearth
-read -s OWNER_URL   # 粘贴 neondb_owner 的直连连接串，不会显示也不进 shell 历史
-read -s PW          # 粘贴上面生成的密码
-printf "BACKUP_DATABASE_URL='%s'\n" "postgresql://hearth_backup:${PW}@${OWNER_URL#*@}" > ~/.config/hearth/backup.env
-chmod 600 ~/.config/hearth/backup.env
-unset OWNER_URL PW
-sed -n 's#.*://\([^:]*\):.*#\1#p' ~/.config/hearth/backup.env   # 应该打印 hearth_backup
-```
-
-### 每月备份
-
-```bash
-pnpm db:backup
-```
-
-- 输出到 `~/hearth-backups/hearth-YYYY-MM-DD.dump`（墨尔本日期），只保留最近 12 份，旧的自动删
-- 同一天跑两次会覆盖当天那份；失败时不会动已有的备份
-- 脚本会先检查：pg_dump 版本够不够、角色是不是只读（能写任何一张表就拒绝）、是不是连接池地址
-
-### 恢复到一个新的 Neon branch
-
-恢复到新 branch 里的一个**空数据库**，这样恢复出来的数据只来自备份文件。
-
-**1. 建目标库**
-
-- Neon 控制台 → Branches → New branch，名字 `restore-YYYYMMDD`，从哪个 branch 建都行
-- 进这个新 branch → Databases → New database，名字 `hearth_restore`，owner 选 `neondb_owner`
-
-**2. 拿目标库的连接串**：在新 branch 的 Connect 里选 `neondb_owner`、数据库 `hearth_restore`、关掉 Connection pooling。新开一个终端：
-
-```bash
-export PATH="$(brew --prefix postgresql@18)/bin:$PATH"   # 不加会用到旧版 pg_restore，报 unsupported version
-read -s RESTORE_URL && export RESTORE_URL
-echo ${RESTORE_URL#*@} | cut -d/ -f1   # 确认是新 branch 的主机名，不是 prod
-```
-
-**3. 恢复**
-
-```bash
-pg_restore --no-owner --no-acl -d "$RESTORE_URL" ~/hearth-backups/hearth-YYYY-MM-DD.dump
-```
-
-- 最后如果打印 `errors ignored on restore: N`，往上看具体错误。只跟 `schema public` 有关的（比如已存在、不是 owner）可以忽略；涉及表、数据、约束的说明恢复失败
-- `--no-owner --no-acl`：对象归 `neondb_owner`，不还原授权。正式恢复后要让这个库也能备份，在里面重新建只读角色（SQL 里的 `neondb` 换成这个库的名字）
-
-**4. 对比数据**：备份源和恢复出来的库各数一遍行数（备份源用只读连接串就行，备份之后源库不要有改动）：
-
-```bash
-read -s SOURCE_URL && export SOURCE_URL
-psql -X -A -t -d "$SOURCE_URL"  -f scripts/backup-counts.sql > ~/hearth-backups/counts-source.txt
-psql -X -A -t -d "$RESTORE_URL" -f scripts/backup-counts.sql > ~/hearth-backups/counts-restored.txt
-diff ~/hearth-backups/counts-source.txt ~/hearth-backups/counts-restored.txt && echo 行数一致
-```
-
-再在这个终端里用恢复的库开 app，登录看看流水、分类对不对（不改 `.env.local`，shell 里的值优先）：
-
-```bash
-DATABASE_URL="$RESTORE_URL" pnpm dev
-```
-
-**5. 收尾**：关掉终端，`rm ~/hearth-backups/counts-*.txt`，在 Neon 删掉 `restore-YYYYMMDD` branch（免费版 branch 数量有限）。
-
-真出事要正式恢复时，步骤一样，确认数据没问题后把 Vercel 的 `DATABASE_URL` 换成这个库的连接串（用 pooled 地址），重新部署。
+Vercel（Hobby）+ Neon prod branch。push 到 `main` 后 GitHub Action 会：有新迁移就先建 Neon 快照、迁移 prod，再触发 Vercel 部署。Vercel 的 git 自动部署是关掉的。细节和要配的 Secrets 见 `docs/tech-stack.md` 第 7 节和 10.2。
