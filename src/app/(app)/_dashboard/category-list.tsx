@@ -126,6 +126,7 @@ function LineRow(props: {
 }
 
 // 一行的内容：名字、占比、金额，下面是进度条
+// w-full、self-stretch：iOS Safari 里 <button> 的子元素不会自动撑满，不加的话列对不齐、进度条宽度是 0
 function LineContent({
   line,
   barClass,
@@ -143,7 +144,7 @@ function LineContent({
   return (
     <>
       <span
-        className={cn('flex min-w-0 items-center gap-2', small ? 'text-sm' : 'text-sm font-medium')}
+        className={cn('flex w-full min-w-0 items-center gap-2', small ? 'text-sm' : 'text-sm font-medium')}
       >
         {lead}
         {children}
@@ -170,7 +171,7 @@ function LineContent({
       <span
         aria-hidden
         className={cn(
-          'block overflow-hidden rounded-full bg-muted',
+          'block w-auto self-stretch overflow-hidden rounded-full bg-muted',
           small ? 'h-1' : 'h-1.5',
           lead ? 'ml-6' : undefined,
         )}

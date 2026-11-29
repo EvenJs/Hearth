@@ -25,7 +25,7 @@
 | 代码规范   | ESLint + Prettier                                           |                                                     |
 | 包管理     | pnpm                                                        |                                                     |
 | 部署       | Vercel Hobby（免费）                                        | 个人非商业使用，符合条款                            |
-| 代码托管   | GitHub                                                      | push 到 main 自动部署                               |
+| 代码托管   | GitHub                                                      | push 到 main 后由 GitHub Action 迁移 + 部署（10.2） |
 
 版本：开工时用各库的最新稳定版，`package.json` 锁定版本，不用 `latest`。
 
@@ -115,27 +115,34 @@
 | 页面和 UI                | MVP 不要求，自己手动点 |
 
 - 测试数据放在 `fixtures/`，全部是脱敏的假数据
+- `pnpm test`：单元测试（`tests/`、`src/**/*.test.ts`，不连数据库）
+- `pnpm test:db`：集成测试（`tests/integration/`，M3-2 起），连 `TEST_DATABASE_URL` 指向的 Neon test branch。开跑前检查它不是 dev，再自动把 `drizzle/` 的迁移跑到 test 库；每个测试前清表，文件之间不并行。没设 `TEST_DATABASE_URL` 时整组跳过
 - 端到端测试（Playwright）MVP 不做
 
 ---
 
-## 6. 目录结构（初稿）
+## 6. 目录结构（2026-11-29 按实际更新）
 
 ```
 hearth/
 ├── CLAUDE.md
+├── README.md              # 项目介绍和本地开发
 ├── docs/
 │   ├── prd.md
 │   ├── tech-stack.md
 │   ├── schema.md
-│   ├── business-rules.md
+│   ├── business-rules.md  # 规则索引
+│   ├── rules/             # 每条规则一个文件 R*.md
 │   ├── seed-categories.md
 │   ├── roadmap.md
+│   ├── backup.md          # prod 备份和恢复步骤
+│   ├── proposals/         # 还没定的方案
 │   ├── design/            # 页面清单和设计图
 │   └── tasks/             # 每个里程碑的任务清单
 ├── fixtures/              # 脱敏测试数据
 ├── drizzle/               # 生成的迁移文件
-├── scripts/               # seed、create-user、backup、db-ping
+├── scripts/               # seed、create-user、backup、db-ping、dev-manual-edits
+├── .github/workflows/     # deploy-prod.yml：prod 快照 + 迁移 + 部署（10.2）
 ├── src/
 │   ├── app/               # Next.js 页面和路由
 │   ├── components/        # UI 组件（shadcn/ui 在 components/ui）
@@ -144,10 +151,12 @@ hearth/
 │   │   └── index.ts       # 数据库连接
 │   ├── lib/
 │   │   ├── auth.ts        # Better Auth 配置
-│   │   ├── import/        # CSV 解析器（每个银行一个文件）、ANZ 对账单解析（R1C）
+│   │   ├── import/        # CSV 解析器、PDF 对账单解析（ANZ、ANZ Plus、CBA、BOQ、Westpac，R1C 到 R1G）
 │   │   ├── rules/         # 清洗、去重、转账、分类、匹配、统计（纯函数）
 │   │   ├── tax/           # 税率表和税后估算（纯函数）
 │   │   ├── accounts/      # 账户、卡的输入校验（Zod）
+│   │   ├── dashboard/     # 看板汇总（纯函数）
+│   │   ├── transactions/  # 流水相关的纯函数
 │   │   └── seed/          # 种子数据定义（seed 脚本和测试共用）
 │   ├── server/            # 数据访问层 + Server Actions
 │   │   ├── pdf/           # 读 PDF 文字（unpdf，M6.6）
@@ -155,7 +164,8 @@ hearth/
 │   │   └── receipt-readers/  # 小票 reader 接口和实现（M6.7）
 │   └── proxy.ts           # 未登录跳转（Next.js 16 的路由拦截）
 └── tests/
-    ├── helpers/           # 测试用的家庭配置、读 fixtures
+    ├── helpers/           # 测试用的家庭配置、读 fixtures、test 库防呆
+    ├── integration/       # 连 test 库的集成测试（pnpm test:db）
     └── local/             # 真实数据试跑，不提交（写在 .git/info/exclude）
 ```
 
@@ -167,6 +177,8 @@ hearth/
 DATABASE_URL           # Neon 连接串
 BETTER_AUTH_SECRET     # 随机生成
 BETTER_AUTH_URL        # 本地 http://localhost:5000，线上用正在用的域名（自定义域名）
+TEST_DATABASE_URL      # 集成测试用的 Neon test branch（M3-2），不能和 DATABASE_URL 同库，测试会清表。只在本地
+DEV_DATABASE_HOST      # dev 的主机名（不带用户名密码），开发脚本只在 DATABASE_URL 是这个主机时才运行。只在本地
 LLM_BASE_URL           # OpenAI 兼容接口地址，如 https://api.groq.com/openai/v1（M6.7 起）
 LLM_API_KEY            # 服务商的 key
 LLM_VISION_MODEL       # 看图的模型，如 qwen/qwen3.8-27b（小票识别，R20.1a）
@@ -261,6 +273,7 @@ VERCEL_DEPLOY_HOOK_URL   # Vercel Deploy Hook（分支 main）
 ### 10.3 恢复演练
 
 - 第一次备份后，用 `pg_restore` 恢复到一个新的 dev branch，打开 app 看数据对不对
+- 具体命令（建只读角色、备份、恢复、对比行数）见 `docs/backup.md`
 - 没恢复过的备份不算备份
 
 ### 10.4 冷启动
