@@ -44,7 +44,7 @@ Australia and New Zealand Banking Group Limited (ANZ).  Page 1 of 1
 | `growth-2026-10.txt` | `1 October 2026 - 31 October 2026`，期初、期末都是 `$10,725.00`（= 主文件期末），**没有 `Interest Earned` 那两行**（账户名那两行还在），表头下面直接是表底 `Opening Balance  $10,725.00`，0 笔 |
 | `first-day.txt` | 表底上面多一笔 `01 Sep  TRANSFER FROM 012345-400000002 #100000  $10.00  $10,010.00`，上面每行余额都加 10.00，期末 `$10,735.00` |
 | `notes-page-2.txt` | 表底 `Opening Balance` 后面插一行 `<<<PAGE>>>`，说明文字和页码在第 2 页（页码改成 `Page 1 of 2`、`Page 2 of 2`） |
-| `multi-page.txt` | `CREDIT INTEREST PAID` 那行后面插一行 `<<<PAGE>>>`，下面两笔和表底在第 2 页 |
+| `multi-page.txt` | `CREDIT INTEREST PAID` 那行后面换页，照 R1D"换页"：第 1 页页脚 2 行（`Australia and New Zealand Banking Group Limited (ANZ).`、`Footer licence text.  Page 1 of 2`）、`<<<PAGE>>>`、重复标题 `Account Statement`、`ANZ Plus Growth Saver  1 September 2026 - 30 September 2026`、重复表头，下面两笔和表底在第 2 页；最后的页脚也改成这 2 行（`Page 2 of 2`） |
 | `broken-balance.txt` | `TRANSFER TO` 那行的余额改成 `$10,600.00` |
 | `wrong-account.txt` | 账号改成 `400 000 002`（`ANZ Male` 的尾号） |
 | `interest-mismatch.txt` | `Interest Earned` 改成 `+ $30.00` |
@@ -61,7 +61,13 @@ Australia and New Zealand Banking Group Limited (ANZ).  Page 1 of 1
 | A2 | `growth-2026-10.txt` | 0 行，成功；期初 = 期末 = 1072500，利息 0 |
 | A3 | `first-day.txt` | 5 行，第一行 `2026-09-01`、`1000`（账期是闭区间，1 号算这一份） |
 | A4 | `notes-page-2.txt` | 4 行，和 A1 一样 |
-| A5 | `multi-page.txt` | 失败"交易表跨页了，还没见过跨页的 ANZ Plus 对账单"，`page = 1`（表头那页），`index = null` |
+| A5 | `multi-page.txt` | 4 行，和 A1 一样（页脚、重复标题、重复表头都没进描述） |
+| A19 | `multi-page.txt` 第 2 页 `TRANSFER TO` 那行余额改成 `$10,600.00`（测试里现改） | 失败"第 1 笔余额接不上"，`page = 2`，`index = 1`（第几笔按页数） |
+| A20 | `multi-page.txt` 第 2 页重复表头下面插一行 `Effective Date 29/09/2026`（测试里现改） | 失败"第 2 笔跨页了，还没见过跨页的交易"，`page = 1`，`index = 2` |
+| A21 | `multi-page.txt` 去掉第 2 页的重复表头（测试里现改） | 失败"第 2 页找不到交易表表头"，`page = 2`，`index = null` |
+| A22 | `multi-page.txt` 第 2 页重复表头上面插一行 `SOMETHING ELSE`（测试里现改） | 失败"第 2 页表头上面有一行认不出来"，`page = 2`，`index = null` |
+| A23 | `multi-page.txt` 第 2 页 `TRANSFER TO` 那行下面插一行 `MELBOURNE AU`（测试里现改） | 失败"交易表里第 1 笔下面有一行认不出来"，`page = 2`，`index = 1` |
+| A24 | 主文件表底上面插一行 `Australia and New Zealand Banking Group Limited (ANZ).`（测试里现改，页脚在表底那一页） | 失败"交易表里第 4 笔下面有一行认不出来"，`page = 1`，`index = 4` |
 | A6 | `broken-balance.txt` | 失败"第 3 笔余额接不上"，`page = 1`，`index = 3` |
 | A7 | `wrong-account.txt`，尾号 `0004` | 失败"这份对账单不是这个账户的"；信息里没有 `400000002`、`400 000 002`，最多有 `0002` |
 | A8 | `growth-2026-09.txt`，尾号 `null` | 失败，提示先去账户设置填尾号 |

@@ -67,6 +67,8 @@ const EFFECTIVE_DATE = /^Effective Date\b/;
 const TRANSACTION_START = new RegExp(`^(\\d{2}) (${MONTHS.join('|')})(?=\\s|$)(.*)$`);
 const LAST_TWO = /^(.*?)\s+(\S+)\s+(\S+)$/;
 const INTEREST_ROW = /CREDIT INTEREST/;
+// R1D 换页：页脚从这一行开始到这一页结束
+const PAGE_FOOTER = /^Australia and New Zealand Banking Group Limited\b/;
 
 class StatementError extends Error {
   constructor(
@@ -290,16 +292,10 @@ function readInterestEarned(lines: StatementLine[]): { found: boolean; cents: nu
 // ---------- 交易表 ----------
 
 function readTable(lines: StatementLine[], headerAt: number, periodFrom: string, periodTo: string) {
-  const headerPage = lines[headerAt].page;
   const bottomOffset = lines.slice(headerAt + 1).findIndex((l) => TABLE_BOTTOM.test(l.text));
   if (bottomOffset === -1) throw new StatementError('找不到交易表的 Opening Balance');
   const bottomAt = headerAt + 1 + bottomOffset;
   const bottom = lines[bottomAt];
-
-  // R1D：表头到表底必须在同一页
-  if (bottom.page !== headerPage) {
-    throw new StatementError('交易表跨页了，还没见过跨页的 ANZ Plus 对账单', headerPage);
-  }
 
   // R1D：表底最后一段是期初
   const openingRaw = bottom.text.split(SEGMENTS).at(-1) ?? '';
@@ -309,21 +305,65 @@ function readTable(lines: StatementLine[], headerAt: number, periodFrom: string,
   const year = periodFrom.slice(0, 4); // R1D：跨年已经在账期那里拦了
   const transactions: Transaction[] = []; // 表里的顺序，新的在前
 
-  for (const { text } of lines.slice(headerAt + 1, bottomAt)) {
-    if (EFFECTIVE_DATE.test(text)) continue; // 实际日期，不拼进描述
+  // R1D 换页：rows 读交易；footer 跳过页脚到页末；title 跳过下一页的重复标题，等重复表头
+  let state: 'rows' | 'footer' | 'title' = 'rows';
+  let page = lines[headerAt].page;
+  let indexOnPage = 0; // R1D：第几笔按页数
+  let beforeBreak: Transaction | null = null; // 换页前最后一笔，重复表头下面紧跟 Effective Date 时报它
+  let underRepeatedHeader = false;
+
+  for (const line of lines.slice(headerAt + 1, bottomAt)) {
+    const { text } = line;
+
+    if (line.page !== page) {
+      if (state === 'title') throw missingHeader(page);
+      page = line.page;
+      indexOnPage = 0;
+      beforeBreak = transactions.at(-1) ?? null;
+      state = 'title';
+    }
+
+    if (state === 'footer') continue;
+
+    if (state === 'title') {
+      if (TABLE_HEADER.test(text)) {
+        state = 'rows';
+        underRepeatedHeader = true;
+      } else if (TRANSACTION_START.test(text)) {
+        throw missingHeader(page);
+      } else if (text !== TITLE && !text.startsWith(PRODUCT_PREFIX)) {
+        throw new StatementError(`第 ${page} 页表头上面有一行认不出来`, page);
+      }
+      continue;
+    }
+
+    // R1D：页脚只在表跨到下一页时出现；表底那一页的页脚当认不出来的行
+    if (PAGE_FOOTER.test(text) && page !== bottom.page) {
+      state = 'footer';
+      continue;
+    }
+
+    if (EFFECTIVE_DATE.test(text)) {
+      // R1D：一笔被切到两页，没见过
+      if (underRepeatedHeader && beforeBreak) throw rowError(beforeBreak, '跨页了，还没见过跨页的交易');
+      continue; // 实际日期，不拼进描述
+    }
+    underRepeatedHeader = false;
 
     const start = TRANSACTION_START.exec(text);
     if (!start) {
       // R1D：没见过描述换行，表里认不出来的行整份失败。不带这一行的内容，免得带出号码
       const last = transactions.at(-1);
+      const lastHere = last && last.page === page ? last : null;
       throw new StatementError(
-        `交易表里${last ? `第 ${last.index} 笔` : '表头'}下面有一行认不出来`,
-        headerPage,
-        last?.index ?? null,
+        `交易表里${lastHere ? `第 ${lastHere.index} 笔` : '表头'}下面有一行认不出来`,
+        page,
+        lastHere?.index ?? null,
       );
     }
 
-    const at: Position = { page: headerPage, index: transactions.length + 1 };
+    indexOnPage += 1;
+    const at: Position = { page, index: indexOnPage };
     const [, day, monthName, rest] = start;
 
     const date = toIsoDate(day, MONTHS.indexOf(monthName) + 1, year);
@@ -347,7 +387,14 @@ function readTable(lines: StatementLine[], headerAt: number, periodFrom: string,
     });
   }
 
+  // R1D：表底那一页（不是表头那页时）要先有重复表头
+  if (state !== 'rows' || bottom.page !== page) throw missingHeader(bottom.page);
+
   return { transactions, openingRowCents };
+}
+
+function missingHeader(page: number): StatementError {
+  return new StatementError(`第 ${page} 页找不到交易表表头`, page);
 }
 
 // ---------- 工具 ----------
