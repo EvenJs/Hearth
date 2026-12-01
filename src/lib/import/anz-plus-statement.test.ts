@@ -131,11 +131,79 @@ describe('parseAnzPlusStatement（R1D）', () => {
     expect(result.rows).toEqual(MAIN_ROWS);
   });
 
-  it('R1D: A5 multi-page.txt fails because the table spans pages, page is the header page', () => {
-    const failure = expectFailure(parseFixture('multi-page.txt'));
-    expect(failure.message).toContain('交易表跨页了，还没见过跨页的 ANZ Plus 对账单');
+  describe('换页（multi-page.txt）', () => {
+    const MULTI_TEXT = readFixture('anz-plus-statement/multi-page.txt');
+    const PAGE_2_HEADER =
+      'ANZ Plus Growth Saver  1 September 2026 - 30 September 2026\nDate  Description  Credit  Debit  Balance\n';
+
+    // 在 multi-page.txt 上改一处再解析。from 必须正好出现一次
+    function parseMultiEdited(from: string, to: string) {
+      expect(MULTI_TEXT.split(from)).toHaveLength(2);
+      return parseAnzPlusStatement(toStatementLines(MULTI_TEXT.replace(from, to)), SUFFIX);
+    }
+
+    it('R1D: A5 table spanning 2 pages parses like A1; footer, repeated title and header are skipped', () => {
+      const result = expectSuccess(parseFixture('multi-page.txt'));
+      expect(result.rows).toEqual(MAIN_ROWS);
+      expect(result.openingCents).toBe(1000000);
+      expect(result.closingCents).toBe(1072500);
+      expect(result.interestEarnedCents).toBe(2500);
+    });
+
+    it('R1D: A19 transactions are counted per page, a broken balance on page 2 is 第 1 笔 of page 2', () => {
+      const failure = expectFailure(
+        parseMultiEdited('$300.00  $10,700.00', '$300.00  $10,600.00'),
+      );
+      expect(failure.message).toContain('第 1 笔余额接不上');
+      expect(failure.page).toBe(2);
+      expect(failure.index).toBe(1);
+    });
+
+    it('R1D: A20 Effective Date right under the repeated header fails as a transaction split across pages', () => {
+      const failure = expectFailure(
+        parseMultiEdited(PAGE_2_HEADER, `${PAGE_2_HEADER}Effective Date 29/09/2026\n`),
+      );
+      expect(failure.message).toContain('第 2 笔跨页了，还没见过跨页的交易');
+      expect(failure.page).toBe(1);
+      expect(failure.index).toBe(2);
+    });
+
+    it('R1D: A21 page 2 without the repeated table header fails', () => {
+      const failure = expectFailure(
+        parseMultiEdited(PAGE_2_HEADER, 'ANZ Plus Growth Saver  1 September 2026 - 30 September 2026\n'),
+      );
+      expect(failure.message).toContain('第 2 页找不到交易表表头');
+      expect(failure.page).toBe(2);
+      expect(failure.index).toBeNull();
+    });
+
+    it('R1D: A22 an unknown line above the repeated header fails', () => {
+      const failure = expectFailure(parseMultiEdited(PAGE_2_HEADER, `SOMETHING ELSE\n${PAGE_2_HEADER}`));
+      expect(failure.message).toContain('第 2 页表头上面有一行认不出来');
+      expect(failure.page).toBe(2);
+      expect(failure.index).toBeNull();
+    });
+
+    it('R1D: A23 an unknown line on page 2 reports page 2 and the transaction above it on that page', () => {
+      const failure = expectFailure(
+        parseMultiEdited('#100002  $300.00  $10,700.00\n', '#100002  $300.00  $10,700.00\nMELBOURNE AU\n'),
+      );
+      expect(failure.message).toContain('交易表里第 1 笔下面有一行认不出来');
+      expect(failure.page).toBe(2);
+      expect(failure.index).toBe(1);
+    });
+  });
+
+  it('R1D: A24 a page footer on the page of the table bottom is an unknown line', () => {
+    const failure = expectFailure(
+      parseEdited(
+        'Opening Balance  $10,000.00\n',
+        'Australia and New Zealand Banking Group Limited (ANZ).\nOpening Balance  $10,000.00\n',
+      ),
+    );
+    expect(failure.message).toContain('交易表里第 4 笔下面有一行认不出来');
     expect(failure.page).toBe(1);
-    expect(failure.index).toBeNull();
+    expect(failure.index).toBe(4);
   });
 
   it('R1D: A6 broken-balance.txt fails on the 3rd transaction of page 1', () => {
