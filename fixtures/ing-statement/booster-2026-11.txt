@@ -1,0 +1,25 @@
+Interim statement
+MR MALE A TEST
+1 TEST STREET
+EXAMPLETON, Victoria 3000
+Client Number  100000001  Statement Start Date  01 Jul 2026
+Account  Statement End Date  30 Nov 2026
+ACC:900000012
+BSB:999999
+Account Type  Savings Booster
+Date  Description  Deposit($)  Withdrawal($)  Balance($)
+Brought Forward  $0.00
+05 Nov 2026  Transfer from Orange Everyday  $1,500.00  $1,500.00
+20 Nov 2026  Transfer from Orange Everyday  $2,000.00  $3,500.00
+28 Nov 2026  Transfer to Orange Everyday  -$300.00  $3,200.00
+30 Nov 2026  Interest Credit  $4.12  $3,204.12
+30 Nov 2026  Boost Interest Credit - Receipt 100001  $6.85  $3,210.97
+30 Nov 2026  Bonus Interest Credit - Receipt 100001  $1.03  $3,212.00
+30 Nov 2026  Transfer from Orange Everyday  $300.00  $3,512.00
+Closing Balance  $3,512.00
+Interim statements may not include all interest rate details or transactions which may appear on your regular statement. *Be sure to check all
+transactions carefully. If you spot something that does not look right, please send us a secure message via online banking as soon as possible.
+Page 1 of 1
+ING is a business name of ING Bank (Australia) Limited
+ABN 00 000 000 000 | AFSL 000000, Australian Credit Licence 000000
+GPO Box 0000 Sydney NSW Australia 2000 | www.example.com.au

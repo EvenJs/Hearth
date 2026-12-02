@@ -61,7 +61,7 @@ export type ImportAccount = {
   coverage: ImportCoverage; // R12.2
 };
 
-// 第 1 步的文字按 fileBank 分：anz = CSV 和对账单都收，anz_plus = 只收对账单（家里只有 ANZ Plus、BOQ、Westpac 账户）
+// 第 1 步的文字按 fileBank 分：anz = CSV 和对账单都收，anz_plus = 只收对账单（家里只有 ANZ Plus、BOQ、Westpac、ING 账户）
 // R1E 以后能导 CSV 的银行（ANZ、CBA）都能导对账单，没有只收 CSV 的情况
 type FileBank = Extract<Bank, 'anz' | 'anz_plus'>;
 const UPLOAD_TITLE: Record<FileBank, string> = {
@@ -147,8 +147,8 @@ function ImportFormInner({
     defaultValues: { accountId: defaultAccountId, openingBalance: '', closingBalance: '' },
   });
 
-  // R1C 到 R1G：ANZ、ANZ Plus、CBA、BOQ、Westpac 有对账单，ANZ、CBA 有 CSV。选账户之前按家里有的账户粗查文件类型：
-  // 有 ANZ 或 CBA 时用 anz（收 .csv 和 .pdf），只有 ANZ Plus、BOQ、Westpac 用 anz_plus（只收 .pdf）
+  // R1C 到 R1H：ANZ、ANZ Plus、CBA、BOQ、Westpac、ING 有对账单，ANZ、CBA 有 CSV。选账户之前按家里有的账户粗查文件类型：
+  // 有 ANZ 或 CBA 时用 anz（收 .csv 和 .pdf），只有 ANZ Plus、BOQ、Westpac、ING 用 anz_plus（只收 .pdf）
   const hasCsv = accounts.some((a) => canImportCsv(a.bank));
   const fileBank: FileBank = hasCsv ? 'anz' : 'anz_plus';
   const kind = file ? checkImportFile(file, fileBank).kind : null;
@@ -157,7 +157,7 @@ function ImportFormInner({
   const accountId = useWatch({ control: form.control, name: 'accountId' });
   const selected = isPdf ? undefined : accounts.find((a) => a.id === accountId);
   const identified = isPdf && identity.status === 'ok' ? identity.account : null;
-  // R1D、R1F、R1G：CSV 选了 ANZ Plus、BOQ、Westpac 账户，页面上就拦住，不用等服务端
+  // R1D、R1F、R1G、R1H：CSV 选了 ANZ Plus、BOQ、Westpac、ING 账户，页面上就拦住，不用等服务端
   const accountFileError =
     file && selected && !isPdf ? checkImportFile(file, selected.bank).error : null;
   const csvAccount = accountFileError ? undefined : selected;

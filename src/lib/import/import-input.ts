@@ -74,7 +74,7 @@ export function checkPdfFile(file: { name: string; size: number }): string | nul
 export type ImportFileKind = 'csv' | 'pdf';
 
 // 导入页的文件检查（M6.6-6）：ANZ 收 .csv 和 .pdf 对账单（R1C），CBA 也是（R1B、R1E，M8.5-5），
-// ANZ Plus、BOQ、Westpac 只收 .pdf（R1D、R1F、R1G，不能导出 CSV）
+// ANZ Plus、BOQ、Westpac、ING 只收 .pdf（R1D、R1F、R1G、R1H）
 // 按扩展名分，大小按各自的上限。kind = null 表示这种文件不能导入
 export function checkImportFile(
   file: { name: string; size: number },

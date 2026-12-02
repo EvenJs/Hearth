@@ -50,21 +50,20 @@ import type { Account } from '@/server/accounts';
 import type { Member } from '@/server/members';
 import { previewAccountSaveAction, saveAccountAction } from './actions';
 
-// 选了银行以后的说明（R1、R1C 到 R1G）
+// 选了银行以后的说明（R1、R1C 到 R1H）
 const BANK_IMPORT_HINT: Record<Bank, string> = {
   anz: '可以导入 CSV 和 PDF 对账单，导对账单要填尾号',
   anz_plus: '导入 PDF 对账单（不能导 CSV），要填尾号',
   cba: '可以导入 CSV 和 PDF 对账单，导对账单要填尾号',
   boq: '导入 PDF 对账单（不能导 CSV），要填尾号',
   westpac: '导入 PDF 对账单（不能导 CSV），要填尾号',
-  // M9.6 接上导入以后改
-  ing: '暂时只能手动录入，以后能导入 PDF 对账单',
+  ing: '导入 PDF 对账单（这里不导 CSV），要填尾号',
   cash: '不能导入，只能手动录入',
   other: '不能导入，只能手动录入',
 };
 
-// R6.1 按账户名认：只有 BOQ、Westpac 的转账描述里是对方的银行产品名（schema.md financial_account.statement_name）
-const STATEMENT_NAME_BANKS: readonly Bank[] = ['boq', 'westpac'];
+// R6.1 按账户名认：只有 BOQ、Westpac、ING 的转账描述里是对方的银行产品名（schema.md financial_account.statement_name）
+const STATEMENT_NAME_BANKS: readonly Bank[] = ['boq', 'westpac', 'ing'];
 
 // R6.4 弹窗：保存后会认成内部转账的 N 笔、对上了但不改的 M 笔，和当时的表单输入
 type RedetectPrompt = { count: number; keptCount: number; input: AccountInput };
@@ -328,7 +327,7 @@ export function AccountForm({ account, accounts, members, onDone }: Props) {
               <FormDescription>
                 {bank === 'westpac'
                   ? '只填最后 3 位数字（Westpac 账号只有 6 位，不能填满）。两个 Westpac 账户后 3 位一样时各加 1 位，最多 5 位。导入 PDF 对账单时按尾号认账户，要填。'
-                  : bank === 'anz_plus' || bank === 'boq'
+                  : bank === 'anz_plus' || bank === 'boq' || bank === 'ing'
                   ? `只填最后 4 到 6 位数字。导入 PDF 对账单时按尾号认账户，${BANK_LABELS[bank]} 账户要填。`
                   : canImportStatement(bank)
                     ? '只填最后 4 到 6 位数字，用来识别内部转账；导入 PDF 对账单时按尾号认账户，只导 CSV 可以不填。'

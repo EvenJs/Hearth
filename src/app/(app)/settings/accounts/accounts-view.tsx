@@ -233,7 +233,7 @@ export function AccountsView({
           <SheetHeader>
             <SheetTitle>{editing === 'new' ? '新增账户' : '编辑账户'}</SheetTitle>
             <SheetDescription>
-              银行决定怎么导入：ANZ、CBA 可以导 CSV 和 PDF 对账单，ANZ Plus、BOQ、Westpac 只能导
+              银行决定怎么导入：ANZ、CBA 可以导 CSV 和 PDF 对账单，ANZ Plus、BOQ、Westpac、ING 只能导
               PDF 对账单，其他只能手动录入。导对账单要填尾号。
             </SheetDescription>
           </SheetHeader>
