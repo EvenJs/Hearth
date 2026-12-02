@@ -118,15 +118,19 @@ describe('detectTransfer 按账户名认（R6.1，同一家银行内部）', () 
   const life = bankAcct('Westpac Life Male', '006');
   const everyday = bankAcct('BOQ Everyday Male', '0007');
   const futureSaver = bankAcct('BOQ Future Saver Male', '0008');
+  const orange = bankAcct('ING Orange Everyday Male', '0011');
+  const booster = bankAcct('ING Savings Booster Male', '0012');
   const anzPlusMale = h.account('ANZ Plus Male');
 
-  const accounts = [...h.accounts, choice, life, everyday, futureSaver];
+  const accounts = [...h.accounts, choice, life, everyday, futureSaver, orange, booster];
   const named: StatementNameAccount[] = [
     ...h.accounts.map((a) => ({ id: a.id, bank: a.bank, statementName: null, isArchived: false })),
     { id: choice.id, bank: 'westpac', statementName: 'Westpac Choice', isArchived: false },
     { id: life.id, bank: 'westpac', statementName: 'Westpac Life', isArchived: false },
     { id: everyday.id, bank: 'boq', statementName: 'Everyday Account', isArchived: false },
     { id: futureSaver.id, bank: 'boq', statementName: 'Future Saver', isArchived: false },
+    { id: orange.id, bank: 'ing', statementName: 'Orange Everyday', isArchived: false },
+    { id: booster.id, bank: 'ing', statementName: 'Savings Booster', isArchived: false },
   ];
 
   // 测试里现改某个账户
@@ -160,6 +164,24 @@ describe('detectTransfer 按账户名认（R6.1，同一家银行内部）', () 
     ['T6', everyday, 'To: Future Saver Holiday NOTPROVIDED', futureSaver],
   ] as const)('R6.1 %s: %s "%s" → auto', (_id, current, description, counterpart) => {
     expect(detect(description, current)).toEqual(auto(counterpart));
+  });
+
+  // fixtures 20 号 IT1 到 IT6（M9.6）
+  it.each([
+    ['IT1', orange, 'Transfer to Savings Booster', booster],
+    ['IT2', orange, 'Transfer from Savings Booster', booster],
+    ['IT3', booster, 'Transfer to Orange Everyday', orange],
+    ['IT4', booster, 'Transfer from Orange Everyday', orange],
+  ] as const)('R6.1 %s (ING): %s "%s" → auto', (_id, current, description, counterpart) => {
+    expect(detect(description, current)).toEqual(auto(counterpart));
+  });
+
+  it.each([
+    ['IT5', orange, 'TEST FRIEND'], // 外行转入只有户名，靠 R6.3
+    ['IT6', orange, 'Transfer to Westpac Life'], // 名字只在 ing 账户里找，Westpac Life 是别家银行的
+    ['IT7', booster, 'Interest Credit'], // 利息不是转账
+  ] as const)('R6.1 %s (ING): %s "%s" → none', (_id, current, description) => {
+    expect(detect(description, current)).toEqual(NONE);
   });
 
   it('R6.1 T7: case-insensitive, whitespace collapsed (statement_name "westpac  LIFE")', () => {

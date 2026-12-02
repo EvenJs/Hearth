@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 const FIXTURES_DIR = fileURLToPath(new URL('../../fixtures/', import.meta.url));
 
-// 只允许 anz/*.csv、cba/*.csv、anz-statement/*.txt、anz-plus-statement/*.txt、cba-statement/*.txt、westpac-statement/*.txt、boq-statement/*.txt、receipts/*.json，防止测试误读别的文件
+// 只允许 anz/*.csv、cba/*.csv、anz-statement/*.txt、anz-plus-statement/*.txt、cba-statement/*.txt、westpac-statement/*.txt、boq-statement/*.txt、ing-statement/*.txt、receipts/*.json，防止测试误读别的文件
 const FIXTURE_PATH =
-  /^((anz|cba)\/[a-z0-9-]+\.csv|(anz-statement|anz-plus-statement|cba-statement|westpac-statement|boq-statement)\/[a-z0-9-]+\.txt|receipts\/[a-z0-9-]+\.json)$/;
+  /^((anz|cba)\/[a-z0-9-]+\.csv|(anz-statement|anz-plus-statement|cba-statement|westpac-statement|boq-statement|ing-statement)\/[a-z0-9-]+\.txt|receipts\/[a-z0-9-]+\.json)$/;
 
 export type FixturePath =
   | `anz/${string}.csv`
@@ -16,12 +16,13 @@ export type FixturePath =
   | `cba-statement/${string}.txt`
   | `westpac-statement/${string}.txt`
   | `boq-statement/${string}.txt`
+  | `ing-statement/${string}.txt`
   | `receipts/${string}.json`;
 
 export function readFixture(path: FixturePath): string {
   if (!FIXTURE_PATH.test(path)) {
     throw new Error(
-      `fixture 路径不对: ${path}（只能是 anz/*.csv、cba/*.csv、anz-statement/*.txt、anz-plus-statement/*.txt、cba-statement/*.txt、westpac-statement/*.txt、boq-statement/*.txt 或 receipts/*.json）`,
+      `fixture 路径不对: ${path}（只能是 anz/*.csv、cba/*.csv、anz-statement/*.txt、anz-plus-statement/*.txt、cba-statement/*.txt、westpac-statement/*.txt、boq-statement/*.txt、ing-statement/*.txt 或 receipts/*.json）`,
     );
   }
   return readFileSync(FIXTURES_DIR + path, 'utf8');
@@ -75,4 +76,9 @@ export function readWestpacStatementFixture(name: `${string}.txt`): StatementFix
 // R1F：BOQ 对账单 fixture，格式和 R1C 一样
 export function readBoqStatementFixture(name: `${string}.txt`): StatementFixtureLine[] {
   return toStatementLines(readFixture(`boq-statement/${name}`));
+}
+
+// R1H：ING 对账单 fixture，格式和 R1C 一样
+export function readIngStatementFixture(name: `${string}.txt`): StatementFixtureLine[] {
+  return toStatementLines(readFixture(`ing-statement/${name}`));
 }

@@ -1,4 +1,4 @@
-// R1：按 financial_account.bank 选解析器的入口。CSV（R1A、R1B）和 PDF 对账单（R1C 到 R1G）
+// R1：按 financial_account.bank 选解析器的入口。CSV（R1A、R1B）和 PDF 对账单（R1C 到 R1H）
 // 返回结果对象，不抛错，Server Action 可以直接把 message 显示出来
 // 纯函数，不 import 数据库和 Next.js
 import { addDays } from '@/lib/rules/periods';
@@ -29,6 +29,11 @@ import {
   parseCbaStatement,
 } from './cba-statement';
 import { CsvRowError } from './csv';
+import {
+  identifyIngStatementAccount,
+  looksLikeIngStatement,
+  parseIngStatement,
+} from './ing-statement';
 import {
   identifyWestpacStatementAccount,
   looksLikeWestpacStatement,
@@ -67,22 +72,23 @@ export function parseBankCsv(bank: Bank, text: string): ParseCsvResult {
 
 // ---------- PDF 对账单 ----------
 
-type StatementBank = 'anz' | 'anz_plus' | 'cba' | 'boq' | 'westpac';
+type StatementBank = 'anz' | 'anz_plus' | 'cba' | 'boq' | 'westpac' | 'ing';
 
 const UNKNOWN_STATEMENT_MESSAGE =
-  '认不出这份对账单，只支持 ANZ、ANZ Plus、CBA、BOQ、Westpac 的 PDF 对账单';
+  '认不出这份对账单，只支持 ANZ、ANZ Plus、CBA、BOQ、Westpac、ING 的 PDF 对账单';
 
-// R1F 上传对账单时五选一：R1D → R1E → R1F → R1G → R1C，都不像 → null
+// R1H 上传对账单时六选一：R1D → R1E → R1F → R1G → R1H → R1C，都不像 → null
 export function statementBank(lines: readonly StatementLine[]): StatementBank | null {
   if (looksLikeAnzPlusStatement(lines)) return 'anz_plus';
   if (looksLikeCbaStatement(lines)) return 'cba';
   if (looksLikeBoqStatement(lines)) return 'boq';
   if (looksLikeWestpacStatement(lines)) return 'westpac';
+  if (looksLikeIngStatement(lines)) return 'ing';
   const trimmed = lines.map((l) => ({ page: l.page, text: l.text.trim() }));
   return looksLikeAnzStatement(trimmed) ? 'anz' : null;
 }
 
-// R1C 到 R1G 自动认账户：accounts 是本家庭没归档的账户，只在和对账单同一家银行的里面找（几家不混着找）
+// R1C 到 R1H 自动认账户：accounts 是本家庭没归档的账户，只在和对账单同一家银行的里面找（几家不混着找）
 export function identifyBankStatement(
   lines: readonly StatementLine[],
   accounts: readonly { id: string; bank: Bank; numberSuffix: string | null }[],
@@ -94,6 +100,7 @@ export function identifyBankStatement(
   if (bank === 'cba') return identifyCbaStatementAccount(lines, candidates);
   if (bank === 'boq') return identifyBoqStatementAccount(lines, candidates);
   if (bank === 'westpac') return identifyWestpacStatementAccount(lines, candidates);
+  if (bank === 'ing') return identifyIngStatementAccount(lines, candidates);
   return identifyStatementAccount(lines, candidates);
 }
 
@@ -101,7 +108,7 @@ export type ParseStatementResult =
   | {
       ok: true;
       rows: ParsedRow[]; // 旧的在前
-      dateFrom: string; // import_batch.date_from：R1C 是账期开始日的第二天，R1D 到 R1G 是账期开始日
+      dateFrom: string; // import_batch.date_from：R1C 是账期开始日的第二天，R1D 到 R1H 是账期开始日
       dateTo: string;
       openingCents: number;
       closingCents: number;
@@ -119,7 +126,7 @@ export function parseBankStatement(
   }
 
   if (bank !== 'anz') {
-    // R1D 到 R1G：账期是闭区间 [periodFrom, periodTo]，date_from 不加一天
+    // R1D 到 R1H：账期是闭区间 [periodFrom, periodTo]，date_from 不加一天
     const r =
       bank === 'cba'
         ? parseCbaStatement(lines, accountSuffix)
@@ -127,7 +134,9 @@ export function parseBankStatement(
           ? parseBoqStatement(lines, accountSuffix)
           : bank === 'westpac'
             ? parseWestpacStatement(lines, accountSuffix)
-            : parseAnzPlusStatement(lines, accountSuffix);
+            : bank === 'ing'
+              ? parseIngStatement(lines, accountSuffix)
+              : parseAnzPlusStatement(lines, accountSuffix);
     if (!r.ok) return r;
     return {
       ok: true,
@@ -152,7 +161,7 @@ export function parseBankStatement(
   };
 }
 
-// 页面显示纸面对账单印的账期：R1C 的 date_from 是开始日的第二天，减回去；R1D 到 R1G 存的就是开始日
+// 页面显示纸面对账单印的账期：R1C 的 date_from 是开始日的第二天，减回去；R1D 到 R1H 存的就是开始日
 export function statementPeriod(
   bank: Bank,
   dateFrom: string,
