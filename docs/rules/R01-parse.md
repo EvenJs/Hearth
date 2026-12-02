@@ -2,7 +2,7 @@
 
 > 业务规则的一部分，总则和索引见 [`docs/business-rules.md`](../business-rules.md)。其他规则按编号去 `docs/rules/` 找。
 
-**输入**：CSV 文件文本（R1A、R1B），或 ANZ / ANZ Plus / CBA / BOQ / Westpac 对账单读出来的文字行（R1C、R1D、R1E、R1F、R1G）+ 账户的银行
+**输入**：CSV 文件文本（R1A、R1B），或 ANZ / ANZ Plus / CBA / BOQ / Westpac / ING 对账单读出来的文字行（R1C 到 R1H）+ 账户的银行
 **输出**：`ParsedRow[]`，每行 `{ date: 'YYYY-MM-DD', amountCents: number, description: string, balanceCents: number | null, rowIndex: number }`
 
 按 `financial_account.bank` 选解析器：
@@ -14,11 +14,12 @@
 | anz_plus              | R1D    | 不能导入 CSV，只能导 PDF 对账单（R1D，2026-10-30） |
 | boq                   | R1F    | 没有 CSV，只能导 PDF 对账单（R1F，2026-11-15）。`bank` 的值 M9.5-7 加 |
 | westpac               | R1G    | 没有 CSV，只能导 PDF 对账单（R1G，2026-11-15）。`bank` 的值 M9.5-7 加 |
+| ing                   | R1H    | 只导 PDF 对账单（R1H，2026-12-02）。`bank` 的值 M9.5-7 已经加了 |
 | cash、other           | 无     | 不能导入，只能手动录入（R8.1）     |
 
 ## R1.0 两个解析器共用的规则
 
-> R1A、R1B 两个 CSV 解析器都用。R1C 对账单只用第 4（金额）、6（出错整份失败）、7（按文件顺序输出）条。R1D 只用第 4、5、6 条，输出顺序见 R1D。R1E 只用第 4、6 条，描述和输出顺序见 R1E。R1F、R1G 也只用第 4、6 条，描述和输出顺序见 R1F、R1G。
+> R1A、R1B 两个 CSV 解析器都用。R1C 对账单只用第 4（金额）、6（出错整份失败）、7（按文件顺序输出）条。R1D 只用第 4、5、6 条，输出顺序见 R1D。R1E 只用第 4、6 条，描述和输出顺序见 R1E。R1F、R1G、R1H 也只用第 4、6 条，描述和输出顺序见 R1F、R1G、R1H。
 
 > 引用下面某一条时写 `R1.0-N`，如 `R1.0-4` 是金额。
 
@@ -403,7 +404,7 @@ BOQ 没有 CSV 要对齐，只导 PDF 对账单。Everyday（日常）和 Future
 - 交易表表头之前有一行**整行**是 `Account summary`【2 份】
 - 有交易表表头（见下）【2 份】
 - 和 R1C、R1D、R1E、R1G 不会互相认错：2 份 BOQ 喂给 R1C 失败"找不到对账单标题，这不像 ANZ 对账单"、R1D 失败"这不像 ANZ Plus 对账单"、R1E 失败"这不像 CBA 对账单"、R1G 失败"这不像 Westpac 对账单"；`tests/local/` 里另外 18 份 PDF（ANZ、ANZ Plus、CBA、Westpac、ING 对账单和别的）这三条一条都不满足。Westpac 第 1 行是 `Statement Period`（`P` 大写）、第 2 行是账期，不会认成 BOQ
-- **上传对账单时五选一**（取代 R1G 的四选一）：满足 R1D 的两条 → R1D；满足 R1E 的三条 → R1E；满足上面三条 → R1F；满足 R1G 的三条 → R1G；满足 R1C 的标题两条 → R1C；都不满足 → 整份失败"认不出这份对账单，只支持 ANZ、ANZ Plus、CBA、BOQ、Westpac 的 PDF 对账单"
+- **上传对账单时五选一**（取代 R1G 的四选一）：满足 R1D 的两条 → R1D；满足 R1E 的三条 → R1E；满足上面三条 → R1F；满足 R1G 的三条 → R1G；满足 R1C 的标题两条 → R1C；都不满足 → 整份失败"认不出这份对账单，只支持 ANZ、ANZ Plus、CBA、BOQ、Westpac 的 PDF 对账单"。2026-12-02 起六选一，见 R1H
 
 **每页的页眉页脚**（跳过）【2 份每一页】：
 
@@ -684,6 +685,133 @@ Nov 2026  2,750.00  3,650.00
 - 账期 `2026-11-01` 到 `2026-11-30`，期初 100000，期末 246355，借合计 178645，贷合计 325000，账号尾号 `0005`
 
 更多用例见 fixtures/README 的"Westpac 对账单用例"。
+
+## R1H ING PDF 对账单（2026-12-02 新增，M9.6）
+
+ING 只导 PDF 对账单（网银也能导 CSV，这次不做）。Orange Everyday（日常）和 Savings Booster（存款）是**同一套模板**，一个解析器。对账单每笔都有余额和带正负号的金额，期初期末自动进 R9，上一份和下一份首尾衔接（R12.2）。
+
+2026-12-02 用 `tests/local/ing/` 里 4 份真实对账单看过（`unpdf` 读出来遮掉数字看行结构）：Orange Everyday、Savings Booster 各两份（2026-11-14、2026-12-01 在网银里申请的），记作【Everyday】【Booster】，4 份都是记作【4 份】。**4 份都是 interim**（第 1 行 `Interim statement`，页脚说"可能不包含所有交易"），账期都从 **7 月 1 日**（财年开始）到申请那天，期初 $0（11 月才开户），1 页，共 21 笔。下面每条后面的【】写的是从哪几份看到的，【没见过】的情况碰到就整份失败，回来改规则。
+
+**先用 interim 写（2026-12-02 定）**：roadmap 原来说等月末正式对账单再写。4 份 interim 格式完全一样、逐笔余额都接得上，先按它做；**正式对账单到了要再看一次格式**（M9.6-0），不一样就改 R1H。R1H 不靠第 1 行的 `Interim statement`，也不假设账期从 7 月 1 日开始。
+
+**两层**：和 R1G 一样。第一层复用 `src/server/pdf/text.ts`，**不改**（4 份都是一笔一行，没有续行，金额余额都在同一行）；第二层是 `src/lib/import/ing-statement.ts`（纯函数），不改 R1C 到 R1G 的解析器。测试只用 `fixtures/ing-statement/` 里编的文字
+
+**认格式**（三条缺一条 → 整份失败"这不像 ING 对账单"）：
+
+- 有一行**整行**是 `ING is a business name of ING Bank (Australia) Limited`（页脚）【4 份】
+- 有交易表表头（见下）【4 份】
+- 有 `Brought Forward` 那行（见下）【4 份】
+- 和 R1C 到 R1G 不会互相认错：4 份 ING 喂给 R1C 到 R1G 都失败（没有单独的词 `ANZ`、第 1 行不是 `Statement Period`、没有 `Account summary` 等）；上面三条只有 ING 的页脚和表头满足
+- **上传对账单时六选一**（取代 R1F 的五选一）：R1D → R1E → R1F → R1G → **R1H** → R1C，都不满足 → 整份失败"认不出这份对账单，只支持 ANZ、ANZ Plus、CBA、BOQ、Westpac、ING 的 PDF 对账单"
+
+**第 1 页上半部分**【4 份都是这个顺序】：
+
+| 行 | 内容 | 用不用 |
+| --- | --- | --- |
+| 1 | `Interim statement` | 不用（正式对账单的标题没见过） |
+| 2 到 4 | 户名、地址 | 不用，不进日志 |
+| 5 | `Client Number  ddddddddd  Statement Start Date  DD Mon YYYY` | 账期开始 |
+| 6 | `Account  Statement End Date  DD Mon YYYY` | 账期结束 |
+| 7 | `ACC:ddddddddd`（账号 **9 位**，冒号后面没有空格） | 账号 |
+| 8 | `BSB:dddddd` | 不用，不进日志 |
+| 9 | `Account Type  <产品名>`（`Orange Everyday`、`Savings Booster`） | 不用（R6.1 的 `statement_name` 照它填） |
+| 之后 | 交易表 | |
+
+`Client Number`（客户号）不用，不进日志。
+
+**页脚**（交易表后面，不看）【4 份】：一段 interim 的说明（3 行）、`Page X of Y`、`ING is a business name of ING Bank (Australia) Limited`、ABN 那行、地址那行。
+
+**账期**：
+
+- 交易表表头之前，以 `Statement Start Date  DD Mon YYYY` **结尾**的第一行 → `periodFrom`；以 `Statement End Date  DD Mon YYYY` 结尾的第一行 → `periodTo`【4 份】。月份是三个字母首字母大写（`Jul`、`Nov`、`Dec`），日补 0。找不到或日期不存在 → 整份失败"找不到账期"
+- **闭区间 `[periodFrom, periodTo]`**，同 R1D 到 R1G：`periodTo` 当天的交易在这一份里【Everyday、Booster 12-01 那两份都有 `periodTo` 当天的交易】。`Brought Forward` 是 `periodFrom` 当天开始前的余额
+- `periodFrom` 晚于 `periodTo` → 整份失败"账期不对"；`periodTo` 不早于 `periodFrom` 加 12 个月 → 整份失败"账期超过 12 个月，还没见过这么长的 ING 对账单"【没见过】。跨年照常支持（日期带年份，不用推）
+
+**账号核对、自动认账户**：照 R1G，只是账号的位置不一样：
+
+- 账号：交易表表头之前**整行**是 `ACC:` 加 9 位数字的那行【4 份】。没有 → 整份失败"找不到账号"。**BSB、账号、客户号、户名不存、不进日志，错误信息里最多带后 4 位**
+- 尾号照常 4 到 6 位（9 位的账号，填 6 位也不是完整账号）
+- 账号要以账户的 `number_suffix` 结尾，不然整份失败"这份对账单不是这个账户的"。账户没填尾号也失败
+- 不选账户时，只在本家庭**没归档的 `ing` 账户**里按尾号找（`bank` 的 `ing` 值 M9.5-7 已经加了），不和别的银行混着找：正好一个 → 导入这个账户；一个都没有 → 整份失败"找不到尾号是 dddd 的 ING 账户，先去账户设置填上尾号"；两个以上 → 整份失败"有 n 个 ING 账户的尾号都对得上，去账户设置把尾号填长一点"
+
+**没有汇总**【4 份】：ING 对账单上没有期初期末、借贷合计的汇总，只靠表里的 `Brought Forward`、`Closing Balance` 和逐笔余额检查。
+
+**交易表**：
+
+- 表头：**整行**是 `Date  Description  Deposit($)  Withdrawal($)  Balance($)`【4 份，只有一个】。一个都没有 → 整份失败"找不到交易表"
+- 表的开头：表头下面紧挨着 `Brought Forward  $x`，只有一个金额，是期初【4 份】。找不到 → 整份失败"找不到 Brought Forward"
+- 表的结尾：`Closing Balance  $x`，只有一个金额，是期末【4 份】。找不到 → 整份失败"找不到 Closing Balance"
+- 期初或期末印成 `-$x`（透支）→ 整份失败"没见过透支的对账单"【没见过】
+- 中间只有交易。表后面是页脚，不看
+- **表头到表底必须在同一页**（照 R1G）：`Brought Forward` 和 `Closing Balance` 不在同一页 → 整份失败"交易表跨页了，还没见过跨页的 ING 对账单"，`page` 是表头那页，`index` 为空。**先查这一条再逐笔读**【没见过，4 份都只有 1 页、最多 7 笔】。按周期出的那份笔数多了会跨页，到时候看了真实的样子再改
+- 顺序：**旧的在前**【4 份，从 `Brought Forward` 往下逐笔余额都接得上】
+
+**交易**【4 份，共 21 笔，都是一行】：
+
+- 一笔一行：`DD Mon YYYY  描述  金额  余额`。日期同账期的写法，带四位年份；日期不存在（如 `31 Feb 2026`）→ 整份失败"第 n 笔的日期不对"
+- 金额：存入是 `$x`，取出是 `-$x`；余额是 `$x`。`x` 是 `1,234.56` 这样（带千分位逗号），去掉 `$` 和逗号，按 R1.0-4 转成分（余额可以是 0，金额不能是 0）。余额印成 `-$x` → 整份失败"没见过透支的对账单"
+- 描述：日期和金额中间那段，去首尾空白，其余原样（R1.0-5）。描述本身以 `$d.dd` 结尾时会被当成金额，余额就接不上，整份失败，不会悄悄导错
+- 一行不是这个样子（比如描述折到了第二行）→ 整份失败"交易表里第 n 笔下面有一行认不出来"（n 是它上面那笔；紧挨着 `Brought Forward` 时写"Brought Forward 下面"）【没见过续行】
+- **方向用金额的正负号**，再用余额核对：上一笔余额（第一笔用期初）+ 金额 = 这一笔余额，不然整份失败"第 n 笔余额接不上"【21 笔都接得上】。和 R1G 不一样，ING 印了正负号，不用猜
+- 见过的描述【4 份】：
+  - `Transfer to Savings Booster`、`Transfer from Savings Booster`【Everyday】，`Transfer to Orange Everyday`、`Transfer from Orange Everyday`【Booster】：本行两个账户互转，写的是对方的产品名（不截断），R6.1 按账户名认
+  - `<户名>`（大写的姓 + 名字首字母，如 `TEST F`）：外行转入，只有户名，没有账号，靠 R6.3。开户验证的一笔 $0.10 也是这样【Everyday】
+  - `Interest Credit`、`Boost Interest Credit - Receipt dddddd`、`Bonus Interest Credit - Receipt dddddd`【Booster 12-01】：每月最后一天付的利息，三行分开，同一天。普通交易，不特殊处理（分类靠 R7 的规则）
+  - `dddddd` 是 6 位收据号，同一个月的 Boost 和 Bonus 共用一个号。R2.3 不脱敏（不到 8 位）
+- 还没见过刷卡消费、手续费、外行转出【没见过】。长得不一样（比如描述两行）会失败，看了再改
+- `balanceCents`：每笔的余额，写进 R4.1 的 key
+
+**日期顺序**：
+
+- 日期比上一笔早 → 整份失败"第 n 笔的日期比上一笔早"【没见过】
+- 不在 `[periodFrom, periodTo]` 里 → 整份失败"第 n 笔的日期不在账期里"
+
+**检查**（任何一条不过 → 整份失败，什么都不导，错误带第几笔和页码；第几笔是**这一页从上往下数**。同 R1G）【4 份每一条都通过】：
+
+- 期初 + 逐笔 = 每一笔的余额
+- 最后一笔的余额 = `Closing Balance`；一笔都没有时，`Brought Forward` = `Closing Balance`
+
+**输出顺序**：**旧的在前**（就是表里的顺序），同 R1D、R1G，和 R1.0-7 不一样。R4.1 的 `occurrence` 按输出顺序数。
+
+**一笔都没有**【没见过】：`Brought Forward` 下面直接是 `Closing Balance` → 照 R1G 能导入，只建 `import_batch` 做对账和首尾衔接（R12.2）。
+
+**R9 的日期范围**：照 R1G，`import_batch.date_from` 存 `periodFrom`（不加一天），`date_to` 存 `periodTo`，`source = pdf`。
+
+**interim 一份套一份**：interim 每次都从 7 月 1 日开始，所以每一份都盖住上一份（11-14 那份是 12-01 那份的前半段）。key 只用每笔的日期、金额、描述、余额（R4.1），**不用账期、页码**，重叠的那几笔两份读出来一样，R4.2 跳过。R12.2 照 R1G：重叠的那份单独提示"账期重叠了"、不比余额，不拦。
+
+## R1H.1 例子
+
+`fixtures/ing-statement/everyday-2026-11.txt`（编的，导入到测试家庭的 `ING Orange Everyday Male`，尾号 `0011`，见 fixtures 20 号）的交易表：
+
+```
+Date  Description  Deposit($)  Withdrawal($)  Balance($)
+Brought Forward  $0.00
+03 Nov 2026  TEST FRIEND  $0.10  $0.10
+03 Nov 2026  TEST FRIEND  $1,999.90  $2,000.00
+05 Nov 2026  Transfer to Savings Booster  -$1,500.00  $500.00
+12 Nov 2026  ACME PTY LTD  $2,750.00  $3,250.00
+20 Nov 2026  Transfer to Savings Booster  -$2,000.00  $1,250.00
+28 Nov 2026  Transfer from Savings Booster  $300.00  $1,550.00
+30 Nov 2026  Transfer to Savings Booster  -$300.00  $1,250.00
+Closing Balance  $1,250.00
+```
+
+解析出（旧的在前）：
+
+| date | amountCents | description | balanceCents |
+| --- | --- | --- | --- |
+| 2026-11-03 | 10 | `TEST FRIEND` | 10 |
+| 2026-11-03 | 199990 | `TEST FRIEND` | 200000 |
+| 2026-11-05 | -150000 | `Transfer to Savings Booster` | 50000 |
+| 2026-11-12 | 275000 | `ACME PTY LTD` | 325000 |
+| 2026-11-20 | -200000 | `Transfer to Savings Booster` | 125000 |
+| 2026-11-28 | 30000 | `Transfer from Savings Booster` | 155000 |
+| 2026-11-30 | -30000 | `Transfer to Savings Booster` | 125000 |
+
+- 账期 `2026-07-01` 到 `2026-11-30`，期初 0，期末 125000，账号尾号 `0011`
+- 11-30 是账期最后一天，算这一份（闭区间）
+
+更多用例见 fixtures/README 的"ING 对账单用例"。
 
 ## R1B CBA（2026-10 用真实导出确认）
 

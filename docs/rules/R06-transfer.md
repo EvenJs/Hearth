@@ -33,7 +33,7 @@
 
 ### 按账户名认（同一家银行内部，2026-11-15 定，M9.5）
 
-BOQ、Westpac 本行账户之间的转账，描述里只有对方的**银行产品名**（会截断），没有账号（R1F、R1G）。拿它去对账户上的 `statement_name`（"对账单上的账户名"，账户设置里手动填，见 `schema.md` financial_account），不用 `name`（app 里自己起的名字）。
+BOQ、Westpac、ING 本行账户之间的转账，描述里只有对方的**银行产品名**（Westpac 会截断），没有账号（R1F、R1G、R1H）。拿它去对账户上的 `statement_name`（"对账单上的账户名"，账户设置里手动填，见 `schema.md` financial_account），不用 `name`（app 里自己起的名字）。
 
 **什么时候走这条**：R2.2 没取到账号（取到了就只按账号认，对不上照旧走 R7，不再按名字试），且当前账户的 `bank` 在下表里，且描述是表里的开头。
 
@@ -45,10 +45,12 @@ BOQ、Westpac 本行账户之间的转账，描述里只有对方的**银行产�
 | westpac | `Deposit Online ddddddd Tfr `（转入） | `Deposit Online 2000001 Tfr Westpac Cho` | `Westpac Cho` |
 | boq | `To: `（转出） | `To: Future Saver NOTPROVIDED` | `Future Saver NOTPROVIDED` |
 | boq | `From: `（转入） | `From: Everyday Account NOTPROVIDED` | `Everyday Account NOTPROVIDED` |
+| ing | `Transfer to `（转出） | `Transfer to Savings Booster` | `Savings Booster` |
+| ing | `Transfer from `（转入） | `Transfer from Orange Everyday` | `Orange Everyday` |
 
 - `ddddddd` 是 7 位数字（R1G 的流水号）。开头大小写照真实的写法，不放宽
 - 不在表里的银行、不是表里开头的描述 → 不按名字认，走 R7（外行的 `Deposit-Osko Payment …` 也不在表里）
-- ING（M9.6）到时候在表里加行
+- ING（2026-12-02 加，M9.6）：`statement_name` 照对账单 `Account Type` 那行填（`Orange Everyday`、`Savings Booster`）。外行转入只有户名（R1H），不是表里的开头，走 R7 / R6.3
 
 **比较**：两边都不分大小写、连续空白压成一个空格。满足一条就算对上：
 

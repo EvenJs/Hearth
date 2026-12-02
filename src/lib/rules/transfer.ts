@@ -31,6 +31,7 @@ export type StatementNameAccount = {
 const STATEMENT_NAME_PREFIXES: Record<string, readonly RegExp[]> = {
   westpac: [/^Withdrawal Mobile \d{7} Tfr (.*)$/, /^Deposit Online \d{7} Tfr (.*)$/],
   boq: [/^To: (.*)$/, /^From: (.*)$/],
+  ing: [/^Transfer to (.*)$/, /^Transfer from (.*)$/], // R1H：对方产品名不截断（M9.6）
 };
 
 // R6.1：不分大小写、连续空白压成一个空格

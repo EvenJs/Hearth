@@ -230,7 +230,7 @@ async function loadImportTarget(
   if (!target) return fail('not_importable', '账户不存在');
   if (target.isArchived) return fail('not_importable', '这个账户已经归档了，不能导入');
   if (kind === 'csv' && !canImportCsv(target.bank)) {
-    // R1D、R1F、R1G：ANZ Plus、BOQ、Westpac 不能导出 CSV（B7）
+    // R1D、R1F、R1G、R1H：ANZ Plus、BOQ、Westpac、ING 只导 PDF 对账单（B7）
     return fail(
       'not_importable',
       canImportStatement(target.bank)
@@ -238,9 +238,9 @@ async function loadImportTarget(
         : '这个账户不能导入 CSV',
     );
   }
-  // R1C 到 R1G：只有这五家有对账单解析器
+  // R1C 到 R1H：只有这六家有对账单解析器
   if (kind === 'pdf' && !canImportStatement(target.bank)) {
-    return fail('not_importable', '只有 ANZ、ANZ Plus、CBA、BOQ 和 Westpac 账户能导入 PDF 对账单');
+    return fail('not_importable', '只有 ANZ、ANZ Plus、CBA、BOQ、Westpac 和 ING 账户能导入 PDF 对账单');
   }
 
   const config = await loadHouseholdConfig(ctx);

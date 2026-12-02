@@ -7,8 +7,9 @@ describe('canImportCsv', () => {
     expect(canImportCsv('cba')).toBe(true);
   });
 
-  it('R1: anz_plus, boq, westpac, cash and other cannot import CSV', () => {
+  it('R1: anz_plus, boq, westpac, ing, cash and other cannot import CSV', () => {
     expect(canImportCsv('anz_plus')).toBe(false);
+    expect(canImportCsv('ing')).toBe(false);
     expect(canImportCsv('boq')).toBe(false);
     expect(canImportCsv('westpac')).toBe(false);
     expect(canImportCsv('cash')).toBe(false);
@@ -26,6 +27,10 @@ describe('canImportStatement', () => {
   it('R1F / R1G: boq and westpac can import a PDF statement', () => {
     expect(canImportStatement('boq')).toBe(true);
     expect(canImportStatement('westpac')).toBe(true);
+  });
+
+  it('R1H: ing can import a PDF statement', () => {
+    expect(canImportStatement('ing')).toBe(true);
   });
 
   it('R1: cash and other cannot import a PDF statement', () => {
