@@ -156,7 +156,11 @@ Westpac Banking Corporation ABN 00 000 000 000 AFSL and Australian credit licenc
 | W9 | 主文件删掉账号那行 `039-999  120 005`（测试里现改） | 失败"找不到账号" |
 | W10 | `unknown-line.txt` | 失败"交易表里第 2 笔下面有一行认不出来"，`page = 1`，`index = 2` |
 | W11 | 主文件第一笔 Osko 的第 2 行改成 `Oct 2026`（去掉金额余额，测试里现改） | 失败"第 1 笔找不到金额和余额"，`page = 1`，`index = 1` |
-| W12 | `multi-page.txt` | 失败"交易表跨页了，还没见过跨页的 Westpac 对账单"，`page = 1`（表头那页），`index = null` |
+| W12 | `multi-page.txt`，尾号 `005` | 成功，和 W1 一样：5 行、账期、期初期末都相同（表跨 2 页：第 1 页 3 笔，第 2 页 2 笔加 `CLOSING BALANCE`，2026-12-10 改，原来是失败） |
+| W12a | `multi-page.txt` 删掉第 2 页的重复表头（测试里现改） | 失败"第 2 页找不到交易表表头"，`page = 2`，`index = null` |
+| W12b | `multi-page.txt` 第 2 页重复表头上面多一行 `EXTRA NOTE`（测试里现改） | 失败"第 2 页表头上面有一行认不出来"，`page = 2`，`index = null`；信息里没有 `EXTRA NOTE` |
+| W12c | `multi-page.txt` 第 1 页最后一笔的金额余额挪到第 2 页表头下面（测试里现改） | 失败"第 3 笔跨页了，还没见过跨页的交易"，`page = 1`，`index = 3` |
+| W12d | `multi-page.txt` 第 2 页 `CLOSING BALANCE` 上面插一行页脚（测试里现改） | 失败"交易表里第 2 笔下面有一行认不出来"，`page = 2`，`index = 2` |
 | W13 | `summary-mismatch.txt` | 失败，信息里有逐笔借合计 $1,786.45 和 Total Debits $1,786.46，`page = null` |
 | W14 | 主文件删掉 `Total Credits` 那行（测试里现改） | 失败"找不到汇总" |
 | W15 | 主文件 `Opening Balance  $1,000.00` 改成 `Opening Balance  - $1,000.00`（测试里现改） | 失败"没见过透支的对账单"，`page = null` |

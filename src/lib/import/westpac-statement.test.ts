@@ -32,6 +32,21 @@ function edit(edits: [from: string, to: string][]) {
   return text;
 }
 
+// 在 multi-page.txt 上改几处再解析（W12a 到 W12d）
+const MULTI_PAGE_TEXT = readFixture('westpac-statement/multi-page.txt');
+const HEADER = 'DATE  TRANSACTION DESCRIPTION  DEBIT  CREDIT  BALANCE';
+const FOOTER =
+  'Westpac Banking Corporation ABN 00 000 000 000 AFSL and Australian credit licence 000000  Statement No. 2  Page 2 of 3';
+
+function parseMultiPageEdited(edits: [from: string, to: string][]) {
+  let text = MULTI_PAGE_TEXT;
+  for (const [from, to] of edits) {
+    expect(text.split(from)).toHaveLength(2);
+    text = text.replace(from, to);
+  }
+  return parseWestpacStatement(toStatementLines(text), SUFFIX);
+}
+
 function parseFixture(name: `${string}.txt`, suffix: string | null = SUFFIX) {
   return parseWestpacStatement(readWestpacStatementFixture(name), suffix);
 }
@@ -319,11 +334,57 @@ describe('parseWestpacStatement（R1G）', () => {
       expect(failure.index).toBe(5);
     });
 
-    it('R1G: W12 multi-page.txt fails because the table spans pages, page is the header page, index null', () => {
-      const failure = expectFailure(parseFixture('multi-page.txt'));
-      expect(failure.message).toContain('交易表跨页了，还没见过跨页的 Westpac 对账单');
-      expect(failure.page).toBe(1);
+    it('R1G: W12 multi-page.txt parses across 2 pages, same as W1', () => {
+      const result = expectSuccess(parseFixture('multi-page.txt'));
+      expect(result.rows).toEqual(MAIN_ROWS);
+      expect(result.periodFrom).toBe('2026-11-01');
+      expect(result.periodTo).toBe('2026-11-30');
+      expect(result.openingCents).toBe(100000);
+      expect(result.closingCents).toBe(246355);
+    });
+
+    it('R1G: W12a a next page without the repeated table header fails', () => {
+      const failure = expectFailure(
+        parseMultiPageEdited([[`transaction\n${HEADER}\n10/11/26`, 'transaction\n10/11/26']]),
+      );
+      expect(failure.message).toBe('第 2 页找不到交易表表头');
+      expect(failure.page).toBe(2);
       expect(failure.index).toBeNull();
+    });
+
+    it('R1G: W12b an unknown line above the repeated table header fails', () => {
+      const failure = expectFailure(
+        parseMultiPageEdited([
+          [`transaction\n${HEADER}\n10/11/26`, `transaction\nEXTRA NOTE\n${HEADER}\n10/11/26`],
+        ]),
+      );
+      expect(failure.message).toBe('第 2 页表头上面有一行认不出来');
+      expect(failure.message).not.toContain('EXTRA NOTE');
+      expect(failure.page).toBe(2);
+      expect(failure.index).toBeNull();
+    });
+
+    it('R1G: W12c a transaction cut across pages fails on the cut one', () => {
+      const failure = expectFailure(
+        parseMultiPageEdited([
+          ['1000003 Tfr Westpac Lif  300.00  900.00', '1000003 Tfr Westpac Lif'],
+          [`${HEADER}\n10/11/26`, `${HEADER}\n300.00  900.00\n10/11/26`],
+        ]),
+      );
+      expect(failure.message).toContain('第 3 笔跨页了，还没见过跨页的交易');
+      expect(failure.page).toBe(1);
+      expect(failure.index).toBe(3);
+    });
+
+    it('R1G: W12d a footer inside the table on the CLOSING BALANCE page is an unknown line', () => {
+      const failure = expectFailure(
+        parseMultiPageEdited([
+          ['2,463.55\n30/11/26  CLOSING', `2,463.55\n${FOOTER}\n30/11/26  CLOSING`],
+        ]),
+      );
+      expect(failure.message).toContain('交易表里第 2 笔下面有一行认不出来');
+      expect(failure.page).toBe(2);
+      expect(failure.index).toBe(2);
     });
 
     it('R1G: W18 a date earlier than the previous transaction fails', () => {
