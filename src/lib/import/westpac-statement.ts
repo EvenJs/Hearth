@@ -71,6 +71,9 @@ const CLOSING_ROW = new RegExp(`^${SHORT_DATE}\\s+CLOSING BALANCE\\s+${MONEY}$`)
 const TRANSACTION_START = new RegExp(`^${SHORT_DATE} {2}(.*)$`);
 // 一笔的最后一行：…  金额  余额。三个以上金额时只取最后两个，前面的留在描述里
 const TRANSACTION_END = new RegExp(`^(?:(.*?)\\s+)?${MONEY}\\s+${MONEY}$`);
+// R1G 换页：页脚从这一行开始到这一页结束；下一页表头上面的重复标题
+const PAGE_FOOTER = /^Westpac Banking Corporation ABN\b/;
+const REPEATED_TITLE = [/^Westpac /, /^TRANSACTIONS$/i, /^Please check /];
 
 const OVERDRAFT_MESSAGE = '没见过透支的对账单';
 
@@ -190,15 +193,6 @@ function parse(lines: StatementLine[], accountSuffix: string | null): ParseWestp
   const closing = readBalanceRow(lines[closingAt], CLOSING_ROW);
   if (!closing) throw new StatementError('找不到 CLOSING BALANCE');
 
-  // R1G：表头到表底必须在同一页，先查这一条再逐笔读
-  if (lines[closingAt].page !== lines[openingAt].page) {
-    throw new StatementError(
-      '交易表跨页了，还没见过跨页的 Westpac 对账单',
-      lines[headerAt].page,
-      null,
-    );
-  }
-
   if (opening.date !== periodFrom || closing.date !== periodTo) {
     throw new StatementError('账期和 OPENING / CLOSING BALANCE 的日期对不上');
   }
@@ -208,6 +202,7 @@ function parse(lines: StatementLine[], accountSuffix: string | null): ParseWestp
   const transactions = readTable(
     lines.slice(openingAt + 1, closingAt),
     lines[openingAt].page,
+    lines[closingAt].page,
     opening.date,
     periodFrom,
     periodTo,
@@ -344,9 +339,11 @@ function readSummary(beforeHeader: StatementLine[]) {
 // ---------- 交易表 ----------
 
 // STATEMENT OPENING BALANCE 和 CLOSING BALANCE 之间的行 → 交易，表里的顺序（旧的在前）
+// R1G 换页：页脚跳到页末，下一页跳过重复标题、等重复表头，再接着读
 function readTable(
   lines: StatementLine[],
   openingPage: number,
+  closingPage: number,
   openingDate: string,
   periodFrom: string,
   periodTo: string,
@@ -355,8 +352,37 @@ function readTable(
   const countByPage = new Map<number, number>();
   let pending: Pending | null = null;
   let previousDate = openingDate;
+  // rows 读交易；footer 跳过页脚到页末；title 跳过下一页的重复标题，等重复表头
+  let state: 'rows' | 'footer' | 'title' = 'rows';
+  let currentPage = openingPage;
 
   for (const { page, text } of lines) {
+    if (page !== currentPage) {
+      // R1G：一笔被切到两页，没见过
+      if (pending) throw rowError(pending, '跨页了，还没见过跨页的交易');
+      if (state === 'title') throw missingHeader(currentPage);
+      currentPage = page;
+      state = 'title';
+    }
+
+    if (state === 'footer') continue;
+
+    if (state === 'title') {
+      if (TABLE_HEADER.test(text)) state = 'rows';
+      else if (TRANSACTION_START.test(text)) throw missingHeader(page);
+      else if (!REPEATED_TITLE.some((pattern) => pattern.test(text))) {
+        throw new StatementError(`第 ${page} 页表头上面有一行认不出来`, page);
+      }
+      continue;
+    }
+
+    // R1G：页脚只在表跨到下一页时出现；CLOSING BALANCE 那一页表里的页脚当认不出来的行
+    if (PAGE_FOOTER.test(text) && page !== closingPage) {
+      if (pending) throw rowError(pending, '跨页了，还没见过跨页的交易');
+      state = 'footer';
+      continue;
+    }
+
     const start = TRANSACTION_START.exec(text);
     if (start) {
       if (pending) throw rowError(pending, '找不到金额和余额');
@@ -381,10 +407,11 @@ function readTable(
     } else {
       // R1G：上一笔已经结束，这一行又不是新的一笔。不带这一行的内容，免得带出号码
       const last = transactions.at(-1);
+      const lastHere = last && last.page === page ? last : null;
       throw new StatementError(
-        `交易表里${last ? `第 ${last.index} 笔` : ' OPENING BALANCE '}下面有一行认不出来`,
-        last?.page ?? openingPage,
-        last?.index ?? null,
+        `交易表里${lastHere ? `第 ${lastHere.index} 笔` : last ? '表头' : ' OPENING BALANCE '}下面有一行认不出来`,
+        page,
+        lastHere?.index ?? null,
       );
     }
 
@@ -401,7 +428,13 @@ function readTable(
   }
 
   if (pending) throw rowError(pending, '找不到金额和余额'); // 下一行就是 CLOSING BALANCE
+  // R1G：CLOSING BALANCE 那一页（不是表头那页时）要先有重复表头
+  if (state !== 'rows' || currentPage !== closingPage) throw missingHeader(closingPage);
   return transactions;
+}
+
+function missingHeader(page: number): StatementError {
+  return new StatementError(`第 ${page} 页找不到交易表表头`, page);
 }
 
 // 一笔的一行：末尾有金额余额就结束这一笔；剩下的部分进描述
