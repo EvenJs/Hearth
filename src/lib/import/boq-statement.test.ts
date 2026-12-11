@@ -327,11 +327,57 @@ describe('parseBoqStatement（R1F）', () => {
   });
 
   describe('交易', () => {
-    it('R1F: Q18 Date and Processed differ fails', () => {
-      const failure = expectFailure(parseEdited([['10-Nov  10-Nov', '10-Nov  11-Nov']]));
-      expect(failure.message).toContain('第 7 笔的 Date 和 Processed 不一样，还没见过');
+    it('R1F: Q18 Processed a few days before Date (card purchase) is ok, the date is Date', () => {
+      const result = expectSuccess(parseEdited([['10-Nov  10-Nov', '10-Nov  08-Nov']]));
+      expect(result.rows.map(strip)).toEqual(expectSuccess(parseEdited([])).rows.map(strip));
+    });
+
+    it('R1F: Q18 Processed 14 days before Date is ok, 15 days fails', () => {
+      expectSuccess(parseEdited([['10-Nov  10-Nov', '10-Nov  27-Oct']]));
+      const failure = expectFailure(parseEdited([['10-Nov  10-Nov', '10-Nov  26-Oct']]));
+      expect(failure.message).toContain('第 7 笔的 Processed 比 Date 早 15 天，还没见过早这么多的');
       expect(failure.page).toBe(2);
       expect(failure.index).toBe(7);
+    });
+
+    it('R1F: Q18 Processed after Date fails', () => {
+      const failure = expectFailure(parseEdited([['10-Nov  10-Nov', '10-Nov  11-Nov']]));
+      expect(failure.message).toContain('第 7 笔的 Processed 比 Date 晚，还没见过');
+      expect(failure.page).toBe(2);
+      expect(failure.index).toBe(7);
+    });
+
+    it('R1F: Q18 an invalid Processed date fails', () => {
+      const failure = expectFailure(parseEdited([['10-Nov  10-Nov', '10-Nov  31-Nov']]));
+      expect(failure.message).toContain('第 7 笔的 Processed 日期不对：31-Nov');
+    });
+
+    it('R1F: Visa card digits on their own line join the previous line and do not count as a line', () => {
+      const result = expectSuccess(
+        parseEdited([
+          [
+            '10-Nov  10-Nov  TEST CAFE MELBOURNE  -12.50  1,987.50',
+            '10-Nov  08-Nov  TEST CAFE  -12.50  1,987.50\nMELBOURNE',
+          ],
+          ['Eftpos Purchase -\nCard 1234', 'Visa Purchase - Card\n1234'],
+        ]),
+      );
+      const row = result.rows.find((r) => r.description.includes('Visa'));
+      expect(row?.description).toBe('TEST CAFE MELBOURNE Visa Purchase - Card 1234');
+    });
+
+    it('R1F: four digits on their own line not after Card still look like a year row', () => {
+      const failure = expectFailure(parseEdited([['Card 1234', 'Card 1234\n2026']]));
+      expect(failure.message).toContain('像年份行');
+    });
+
+    it('R1F: Q18 Processed in December before a January Date is the previous year', () => {
+      const text = readFixture('boq-statement/cross-year.txt').replace(
+        '05-Jan  05-Jan',
+        '05-Jan  30-Dec',
+      );
+      const result = expectSuccess(parseBoqStatement(toStatementLines(text), SUFFIX));
+      expect(result.rows[1].date).toBe('2027-01-05');
     });
 
     it('R1F: Q19 a date earlier than the previous transaction fails', () => {
@@ -380,9 +426,11 @@ describe('parseBoqStatement（R1F）', () => {
       expect(failure.index).toBe(3);
     });
 
-    it('R1F: Q25 a description over 3 lines fails', () => {
-      const failure = expectFailure(parseEdited([['Wages\nNA\n', 'Wages\nNA\nEXTRA NOTE\n']]));
-      expect(failure.message).toContain('第 1 笔的描述超过 3 行，还没见过');
+    it('R1F: Q25 a description over 4 lines fails', () => {
+      const failure = expectFailure(
+        parseEdited([['Wages\nNA\n', 'Wages\nNA\nEXTRA NOTE\nMORE NOTE\n']]),
+      );
+      expect(failure.message).toContain('第 1 笔的描述超过 4 行，还没见过');
       expect(failure.message).not.toContain('EXTRA NOTE');
       expect(failure.page).toBe(2);
       expect(failure.index).toBe(1);
