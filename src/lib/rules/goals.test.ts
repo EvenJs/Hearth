@@ -542,6 +542,15 @@ describe('actualSavings（R25.5，用例 D）', () => {
     expect(actualSavings(savingsSplits([300000, 300000, 300000]), WINDOW_3, h.categories)).toBe(-106667);
   });
 
+  it('R25.5 D-7: Oct is B2B pre-tax income → (580000 − 192000) ÷ 3 = 129333', () => {
+    const splits = savingsSplits().map((s) =>
+      s.date === '2026-10-01'
+        ? { ...s, categoryId: h.category('Income / Contract income (B2B)').id, isPreTax: true }
+        : s,
+    );
+    expect(actualSavings(splits, WINDOW_3, h.categories)).toBe(129333);
+  });
+
   it('R25.5 D-6: no full month → null', () => {
     expect(actualSavings(savingsSplits(), averageWindow(TODAY, '2026-12-01', 3), h.categories)).toBeNull();
   });

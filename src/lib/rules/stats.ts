@@ -1,7 +1,8 @@
-// 统计和汇总（business-rules.md R10、R10.2、R11）
+// 统计和汇总（business-rules.md R10、R10.1b、R10.2、R11）
 // 全部基于 transaction_split，按交易的 date 归入时间段
 // 纯函数，不 import 数据库和 Next.js
 import { addDays, endOfMonth, mondayOf, startOfMonth, type DateRange } from './periods';
+import { afterTaxIncomeCents, taxSetAsideCents } from '@/lib/tax/set-aside';
 import type { TransactionStatus } from '@/lib/transactions/filters';
 import type { Category } from './types';
 
@@ -81,8 +82,10 @@ export type MemberTotal = {
 export type Summary = {
   incomeCents: number; // 含 Tax (ATO) 的负数
   preTaxIncomeCents: number; // "其中税前 $X"
+  taxSetAsideCents: number; // R10.1b "约 $Y 要留给 ATO"
+  afterTaxIncomeCents: number; // R10.1b 收入 − 预留税款
   expenseCents: number;
-  savingsRate: number | null; // 0.25 = 25%；收入 ≤ 0 时为 null，显示"—"
+  savingsRate: number | null; // R10.1b 按税后收入算，0.25 = 25%；税后收入 ≤ 0 时为 null，显示"—"
   expenseByCategory: CategoryTotal[];
   incomeByCategory: CategoryTotal[];
   byMember: MemberTotal[]; // 只列出有收支的归属人，界面上没出现的按 0 显示
@@ -162,11 +165,14 @@ export function summarize(
     }
   }
 
+  const afterTax = afterTaxIncomeCents(incomeCents, preTaxIncomeCents);
   return {
     incomeCents,
     preTaxIncomeCents,
+    taxSetAsideCents: taxSetAsideCents(preTaxIncomeCents),
+    afterTaxIncomeCents: afterTax,
     expenseCents,
-    savingsRate: incomeCents > 0 ? (incomeCents - expenseCents) / incomeCents : null,
+    savingsRate: afterTax > 0 ? (afterTax - expenseCents) / afterTax : null,
     expenseByCategory: groupByCategory(expenseItems, idx),
     incomeByCategory: groupByCategory(incomeItems, idx),
     byMember: [...members.values()],
@@ -413,7 +419,7 @@ export type Comparison = {
   savingsRatePoints: number | null; // 整数百分点，+3 = +3 pp
 };
 
-type Totals = Pick<Summary, 'incomeCents' | 'expenseCents'>;
+type Totals = Pick<Summary, 'incomeCents' | 'preTaxIncomeCents' | 'expenseCents'>;
 
 // num ÷ den 四舍五入到整数，按绝对值舍入再带上符号（-12.5 → -13）。den > 0
 // 用 BigInt 整数运算，不受浮点误差影响
@@ -431,12 +437,14 @@ export function percentChange(current: number, previous: number): number | null 
   return roundRatio(BigInt(current - previous) * BigInt(100), BigInt(previous));
 }
 
-// R10.4：储蓄率百分点差 = 本期 − 上期；任一期储蓄率是"—"（收入 ≤ 0，同 summarize）时 null
-// (Ic−Ec)/Ic − (Ip−Ep)/Ip = ((Ic−Ec)·Ip − (Ip−Ep)·Ic) / (Ic·Ip)
+// R10.4：储蓄率百分点差 = 本期 − 上期；任一期储蓄率是"—"（税后收入 ≤ 0，同 summarize）时 null
+// I 是 R10.1b 的税后收入：(Ic−Ec)/Ic − (Ip−Ep)/Ip = ((Ic−Ec)·Ip − (Ip−Ep)·Ic) / (Ic·Ip)
 function savingsRateDiff(c: Totals, p: Totals): number | null {
-  if (c.incomeCents <= 0 || p.incomeCents <= 0) return null;
-  const ic = BigInt(c.incomeCents);
-  const ip = BigInt(p.incomeCents);
+  const cIncome = afterTaxIncomeCents(c.incomeCents, c.preTaxIncomeCents);
+  const pIncome = afterTaxIncomeCents(p.incomeCents, p.preTaxIncomeCents);
+  if (cIncome <= 0 || pIncome <= 0) return null;
+  const ic = BigInt(cIncome);
+  const ip = BigInt(pIncome);
   const num = (ic - BigInt(c.expenseCents)) * ip - (ip - BigInt(p.expenseCents)) * ic;
   return roundRatio(num * BigInt(100), ic * ip);
 }
