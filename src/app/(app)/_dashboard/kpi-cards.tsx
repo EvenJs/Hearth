@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { transactionsHref } from '../transactions/href';
 import type { Dashboard } from '@/server/dashboard';
 
-// F6 看板的 4 张 KPI（R10）和"含 N 笔待确认交易"（R10.6）
+// F6 看板的 4 张 KPI（R10、R10.1b）和"含 N 笔待确认交易"（R10.6）
 // 每个数字都能点进 F8（src/lib/dashboard/links.ts）；储蓄率是比率不是合计，不跳
 // 对比上期（R10.4）涨跌都用灰色；未分类不对比；时间段没过完时只写"本月 / 本期还没过完"
 
@@ -36,6 +36,17 @@ export function KpiCards({ dashboard, scope, today }: Props) {
           <Link href={href('pre_tax')} className="tabular-nums underline-offset-4 hover:underline">
             {formatAud(current.preTaxIncomeCents)}
           </Link>
+        </Sub>
+        {/* R10.1b：只是估个数，不是交易合计，不跳 F8；Y 是 0 不显示（留空行，卡片高度不变） */}
+        <Sub>
+          {current.taxSetAsideCents === 0 ? (
+            <>&nbsp;</>
+          ) : (
+            <>
+              约 <span className="tabular-nums">{formatAud(current.taxSetAsideCents)}</span>{' '}
+              要留给 ATO
+            </>
+          )}
         </Sub>
         <Change title={prevTitle} ongoing={ongoing}>
           {formatPercentChange(comparison.incomePercent)}
@@ -64,7 +75,7 @@ export function KpiCards({ dashboard, scope, today }: Props) {
         <p className="text-xl font-semibold tabular-nums sm:text-2xl">
           {formatSavingsRate(current.savingsRate)}
         </p>
-        <Sub>(收入 − 支出) ÷ 收入</Sub>
+        <Sub>(税后收入 − 支出) ÷ 税后收入</Sub>
         <Change title={prevTitle} ongoing={ongoing}>
           {formatPointsChange(comparison.savingsRatePoints)}
         </Change>
