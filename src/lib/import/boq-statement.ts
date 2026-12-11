@@ -5,6 +5,7 @@
 import type { StatementLine } from './anz-statement';
 import { parseAuDate } from '@/lib/rules/date';
 import { formatAud, parseAmountToCents, parseBalanceToCents } from '@/lib/rules/money';
+import { daysBetween } from '@/lib/rules/periods';
 import type { ParsedRow } from '@/lib/rules/types';
 
 export type ParseBoqStatementResult =
@@ -67,7 +68,12 @@ const TRANSACTION_START = new RegExp(`^(\\d{2})-${MONTH}\\s+(\\d{2})-${MONTH}\\s
 const FIRST_LINE_END = new RegExp(`^(.*?)\\s+${SIGNED_MONEY}(?:\\s+${SIGNED_MONEY})?$`);
 // 续行末尾像金额
 const ENDS_WITH_MONEY = new RegExp(`(?:^|\\s)${SIGNED_MONEY}$`);
-const MAX_DESCRIPTION_LINES = 3;
+const MAX_DESCRIPTION_LINES = 4; // 见过 4 行：商户名换行 + Eftpos Purchase - + Card dddd
+// Visa 刷卡：上一段以 Card 结尾，下一行是卡号后 4 位
+const CARD_LINE_END = /(?:^|\s)Card$/;
+const CARD_DIGITS = /^\d{4}$/;
+// R1F：刷卡的 Processed 可以比 Date 早（实际刷卡那天），见过早 2 天。再早就当没见过
+const MAX_PROCESSED_DAYS_BEFORE = 14;
 
 const OVERDRAFT_MESSAGE = '没见过透支的对账单';
 
@@ -340,16 +346,14 @@ function readTable(
       countByPage.set(page, index);
       const at: Position = { page, index };
 
-      const [, day, monthName, processedDay, processedMonth, rest] = start;
+      const [, day, monthName, processedDay, processedMonthName, rest] = start;
       const month = MONTHS.indexOf(monthName) + 1;
       // R1F 年份：月份比上一笔小（如 Dec → Jan）就加一年（照 R1E）
       if (previous && month < previous.month) year += 1;
       const date = toIsoDate(day, month, year);
       if (date === null) throw rowError(at, `的日期不对：${day}-${monthName}`);
-      // R1F：交易日期用 Date，和 Processed 不一样的没见过
-      if (`${day}-${monthName}` !== `${processedDay}-${processedMonth}`) {
-        throw rowError(at, '的 Date 和 Processed 不一样，还没见过');
-      }
+      // R1F：交易日期用 Date（表按 Date 排，余额也按 Date 接）。Processed 只检查，不用
+      checkProcessed(at, date, processedDay, processedMonthName, year);
       if (previous && date < previous.date) {
         throw rowError(at, `的日期比上一笔早：${date} 早于 ${previous.date}`);
       }
@@ -375,6 +379,29 @@ function readTable(
   return transactions;
 }
 
+// R1F 两个日期：Processed 可以等于 Date，或比 Date 早最多 14 天（刷卡，Date 是入账日）
+// 没年份：Processed 的月份比 Date 大（如 Date 02-Jan、Processed 30-Dec）就是上一年
+function checkProcessed(
+  at: Position,
+  date: string,
+  processedDay: string,
+  processedMonthName: string,
+  year: number,
+) {
+  const processedMonth = MONTHS.indexOf(processedMonthName) + 1;
+  const dateMonth = Number(date.slice(5, 7));
+  const processedYear = processedMonth > dateMonth ? year - 1 : year;
+  const processed = toIsoDate(processedDay, processedMonth, processedYear);
+  if (processed === null) {
+    throw rowError(at, `的 Processed 日期不对：${processedDay}-${processedMonthName}`);
+  }
+  const daysBefore = daysBetween(processed, date);
+  if (daysBefore < 0) throw rowError(at, '的 Processed 比 Date 晚，还没见过');
+  if (daysBefore > MAX_PROCESSED_DAYS_BEFORE) {
+    throw rowError(at, `的 Processed 比 Date 早 ${daysBefore} 天，还没见过早这么多的`);
+  }
+}
+
 // R1F 一笔的第一行：两个日期之后是描述，末尾是金额和余额（余额是 0 时不印）
 function readFirstLine(rest: string, at: Position) {
   const end = FIRST_LINE_END.exec(rest);
@@ -391,8 +418,13 @@ function readFirstLine(rest: string, at: Position) {
   };
 }
 
-// R1F 续行的保护：像年份行、像金额、超过 3 行都失败，免得页脚、年份行变了样悄悄混进描述
+// R1F 续行的保护：像年份行、像金额、超过 4 行都失败，免得页脚、年份行变了样悄悄混进描述
 function addContinuation(pending: Transaction, text: string) {
+  // R1F：Visa 刷卡的 `Visa Purchase - Card` 换行后，卡号后 4 位单独一行。接回上一段，不算一行
+  if (CARD_DIGITS.test(text) && CARD_LINE_END.test(pending.parts.at(-1) ?? '')) {
+    pending.parts[pending.parts.length - 1] += ` ${text}`;
+    return;
+  }
   if (YEAR_ROW.test(text) || LETTER_ROW.test(text)) {
     throw rowError(pending, '下面有一行像年份行，还没见过跨年时的样子');
   }
