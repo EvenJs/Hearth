@@ -229,8 +229,18 @@ describe('summarize：cba/female-2026-09.csv 9 月，手动操作后（R10）', 
     expect(s.expenseCents).toBe(245875);
   });
 
-  it('R10: savings rate = (income − expense) ÷ income', () => {
-    expect(s.savingsRate).toBeCloseTo((252634 - 245875) / 252634, 10);
+  it('R10.1b: sets aside 32% of the pre-tax income for ATO', () => {
+    // 301234 × 32% = 96394.88 → 96395
+    expect(s.taxSetAsideCents).toBe(96395);
+  });
+
+  it('R10.1b: after-tax income = income − set-aside', () => {
+    expect(s.afterTaxIncomeCents).toBe(252634 - 96395);
+    expect(s.afterTaxIncomeCents).toBe(156239);
+  });
+
+  it('R10.1b: savings rate = (after-tax income − expense) ÷ after-tax income', () => {
+    expect(s.savingsRate).toBeCloseTo((156239 - 245875) / 156239, 10);
   });
 
   it('R10/R7.1: friend paying back offsets Restaurants', () => {
@@ -531,7 +541,11 @@ describe('pendingCount（R10.6）', () => {
 });
 
 describe('compare（R10.4）', () => {
-  const s = (incomeCents: number, expenseCents: number) => ({ incomeCents, expenseCents });
+  const s = (incomeCents: number, expenseCents: number, preTaxIncomeCents = 0) => ({
+    incomeCents,
+    preTaxIncomeCents,
+    expenseCents,
+  });
 
   it('R10.4: expense 400.00 → 455.75 is +14%', () => {
     expect(compare(s(0, 45575), s(0, 40000)).expensePercent).toBe(14);
@@ -539,6 +553,17 @@ describe('compare（R10.4）', () => {
 
   it('R10.4: savings rate 21.8% → 25.0% is +3 pp', () => {
     expect(compare(s(100000, 75000), s(100000, 78200)).savingsRatePoints).toBe(3);
+  });
+
+  it('R10.4/R10.1b: savings rate points use after-tax income in both periods', () => {
+    // 本期 10,000 其中税前 5,000，支出 6,000 → 税后 8,400，28.6%
+    // 上期 10,000 没有税前，支出 7,500 → 25.0%
+    expect(compare(s(1000000, 600000, 500000), s(1000000, 750000)).savingsRatePoints).toBe(4);
+  });
+
+  it('R10.4/R10.1b: after-tax income ≤ 0 in either period → null', () => {
+    // 税前 100.00 全部是收入，再交了 80.00 的税：收入 20.00，预留 32.00 → 税后 −12.00
+    expect(compare(s(2000, 0, 10000), s(100000, 50000)).savingsRatePoints).toBeNull();
   });
 
   it('R10.4: -12.5% rounds away from zero to -13%', () => {

@@ -252,7 +252,7 @@ export function projectedCompletion(
 // goalId 不为空的只会是支出口径的拆分（R25.7、R25.8）
 export type SavingsSplit = StatSplit & { goalId: string | null };
 
-// R25.5：近 3 个完整月 Σ(收入 − 支出) ÷ n，口径同 R10，支出排除挂了目标的拆分
+// R25.5：近 3 个完整月 Σ(税后收入 − 支出) ÷ n，口径同 R10、R10.1b，支出排除挂了目标的拆分
 // window = averageWindow(today, 本家庭最早一笔交易的日期, 3)。没有完整月 → null
 export function actualSavings(
   splits: readonly SavingsSplit[],
@@ -265,7 +265,7 @@ export function actualSavings(
     categories,
     window.range,
   );
-  return roundDiv(s.incomeCents - s.expenseCents, window.months);
+  return roundDiv(s.afterTaxIncomeCents - s.expenseCents, window.months);
 }
 
 export type Affordability = {

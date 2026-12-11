@@ -140,7 +140,7 @@ function Summary({ affordability: a }: { affordability: GoalsOverview['affordabi
           <>
             <p className="text-2xl font-semibold tabular-nums">{formatAud(a.actualCents)}</p>
             <p className="text-xs text-muted-foreground">
-              基于 <span className="tabular-nums">{a.months}</span> 个月，收入 − 支出
+              基于 <span className="tabular-nums">{a.months}</span> 个月，税后收入 − 支出
             </p>
           </>
         )}
