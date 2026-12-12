@@ -7,7 +7,9 @@
 | 账户                                    | status    | 原因                                              |
 | --------------------------------------- | --------- | ------------------------------------------------- |
 | bank = cash、other（没有解析器）        | confirmed | 不会有银行流水来确认                              |
-| bank = anz、cba、anz_plus               | pending   | 等导入 CSV 或 PDF 对账单（ANZ Plus 只有 R1D）时匹配确认 |
+| bank = anz、cba、anz_plus、boq、westpac、ing | pending   | 等导入 CSV 或 PDF 对账单（ANZ Plus、BOQ、Westpac、ING 只有对账单）时匹配确认 |
+
+（2026-12-12 补：M9.5、M9.6 加 BOQ、Westpac、ING 时漏了这张表，手动录入和小票在这三家上直接存成 confirmed，导入对账单时不算候选，同一笔记两次，R9 对账多出差额。以前存成 confirmed 的不迁移，用户自己删掉重复的那笔。）
 
 （2026-10-30 改：`anz_plus` 原来是 confirmed、利息每月手动记。M7.5 起 ANZ Plus 能导 PDF 对账单，改成 pending。以前手动记的 confirmed 交易见 R8.2 的"ANZ Plus 的旧手动交易"。）
 
