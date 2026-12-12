@@ -26,6 +26,12 @@ describe('initialStatus（R8.1）', () => {
     expect(initialStatus(h.account('CBA Female'))).toBe('pending');
   });
 
+  it('R8.1: boq, westpac, ing can import PDF statements → pending', () => {
+    expect(initialStatus({ ...joint, bank: 'boq' })).toBe('pending');
+    expect(initialStatus({ ...joint, bank: 'westpac' })).toBe('pending');
+    expect(initialStatus({ ...joint, bank: 'ing' })).toBe('pending');
+  });
+
   it('R8.1: anz → pending; cash and other → confirmed', () => {
     expect(initialStatus(joint)).toBe('pending');
     expect(initialStatus({ ...joint, bank: 'cash' })).toBe('confirmed');

@@ -9,8 +9,8 @@ import type { Account, CategorySource, MemberSource, ProcessedRow } from './type
 
 export type TransactionStatus = 'pending' | 'confirmed';
 
-// R8.1：能导入的银行（anz、cba 的 CSV，anz_plus 的 PDF 对账单）等导入时确认；cash、other 直接 confirmed
-const PENDING_BANKS: readonly Bank[] = ['anz', 'cba', 'anz_plus'];
+// R8.1：能导入的银行（anz、cba 的 CSV，anz_plus、boq、westpac、ing 的 PDF 对账单）等导入时确认；cash、other 直接 confirmed
+const PENDING_BANKS: readonly Bank[] = ['anz', 'cba', 'anz_plus', 'boq', 'westpac', 'ing'];
 
 export function initialStatus(account: Pick<Account, 'bank'>): TransactionStatus {
   return PENDING_BANKS.includes(account.bank) ? 'pending' : 'confirmed';
