@@ -225,13 +225,15 @@ describe('statusHint', () => {
     expect(statusHint(cash).message).toBe('现金账户，保存后直接确认');
   });
 
-  it('R8.1: ANZ、CBA、ANZ Plus → pending', () => {
-    expect(statusHint(h.account('ANZ Joint')).status).toBe('pending');
+  it('R8.1: ANZ、CBA、ANZ Plus、BOQ、Westpac、ING → pending', () => {
+    const joint = h.account('ANZ Joint');
+    expect(statusHint(joint).status).toBe('pending');
     expect(statusHint(h.account('CBA Female')).status).toBe('pending');
     expect(statusHint(h.account('ANZ Plus Male')).status).toBe('pending');
-    expect(statusHint(h.account('ANZ Joint')).message).toBe(
-      'ANZ / CBA / ANZ Plus 账户会先记为待确认，导入时自动匹配',
-    );
+    expect(statusHint({ ...joint, bank: 'boq' }).status).toBe('pending');
+    expect(statusHint({ ...joint, bank: 'westpac' }).status).toBe('pending');
+    expect(statusHint({ ...joint, bank: 'ing' }).status).toBe('pending');
+    expect(statusHint(joint).message).toBe('银行账户会先记为待确认，导入时自动匹配');
   });
 });
 
